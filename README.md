@@ -54,3 +54,6 @@ git checkout fullstack         # фулстэк-разработка
 ## Бэкенд и база данных
 
 Реализованы API каталога и админка `/admin`. Настройка, запуск, API и план AI-консультанта: [backend/README.md](backend/README.md). После настройки базы запустите `npm run dev:backend` и `npm run dev` в разных терминалах.
+
+Акции, новые поступления, ленточки товаров, единая логика цен и проверки:
+[docs/PROMOTIONS.md](docs/PROMOTIONS.md).

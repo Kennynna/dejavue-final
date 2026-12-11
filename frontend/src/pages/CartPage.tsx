@@ -1,5 +1,7 @@
 import { imageSrc } from '@/lib/catalogRepository'
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { getFinalPrice } from '@/lib/productPricing';
+import { ProductPrice } from '@/components/product-price';
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
 import { useCart } from "../components/cart-context";
@@ -21,9 +23,10 @@ import { Label } from "../components/ui/label";
 const COURIER_DELIVERY_FEE = 300;
 
 export default function CartPage() {
-  const { items, updateQuantity, removeFromCart, subtotal, clearCart } =
+  const { items, updateQuantity, removeFromCart, subtotal, clearCart, pricingPending, pricingError, refreshPrices } =
     useCart();
   const [courierDelivery, setCourierDelivery] = useState(true);
+  useEffect(() => { if (items.length) refreshPrices(); }, [items.length, refreshPrices]);
 
   const orderTotal = subtotal + (courierDelivery ? COURIER_DELIVERY_FEE : 0);
 
@@ -115,6 +118,7 @@ export default function CartPage() {
                             <p className="text-xs text-muted-foreground sm:text-sm">
                               {item.perfume.volume}
                             </p>
+                            <ProductPrice product={item.perfume} className="mt-1 text-sm" />
                           </div>
 
                           <div className="mt-2 flex items-center justify-between sm:mt-0">
@@ -164,13 +168,13 @@ export default function CartPage() {
                         <div className="hidden flex-col items-end justify-between sm:flex">
                           <span className=" text-primary text-xs font-inter font-bold">
                             {(
-                              item.perfume.price * item.quantity
+                              getFinalPrice(item.perfume) * item.quantity
                             ).toLocaleString("ru-RU")}{" "}
                             ₽
                           </span>
                           {item.quantity > 1 && (
                             <span className="text-shadow-xs text-muted-foreground text-xs font-inter font-bold">
-                              {item.perfume.price.toLocaleString("ru-RU")} ₽ за
+                              {getFinalPrice(item.perfume).toLocaleString("ru-RU")} ₽ за
                               шт.
                             </span>
                           )}
@@ -179,7 +183,7 @@ export default function CartPage() {
                       {item.quantity > 1 && (
                         <div className=" border-t border-border/50 bg-secondary/20 px-3 py-2 sm:hidden">
                           <p className=" text-muted-foreground text-end text-xs font-inter font-bold"> 
-                            {item.perfume.price.toLocaleString("ru-RU")} ×   
+                            {getFinalPrice(item.perfume).toLocaleString("ru-RU")} ×
                              {item.quantity}
                           </p>
                         </div>
@@ -244,12 +248,13 @@ export default function CartPage() {
                           Итого
                         </span>
                         <span className=" text-primary sm:text-2xl text-xs font-inter font-bold">
-                          {orderTotal.toLocaleString("ru-RU")} ₽
+                          {pricingPending ? 'Уточняем…' : pricingError ? 'Требует уточнения' : `${orderTotal.toLocaleString('ru-RU')} ₽`}
                         </span>
                       </div>
                     </div>
                   </div>
 
+                  {pricingError && <p role="alert" className="mt-4 text-sm text-destructive">{pricingError} <button type="button" className="underline" onClick={refreshPrices}>Обновить цены</button></p>}
                   <CartOrderNotice />
 
                   <p className="mt-3 text-center text-[10px] text-muted-foreground sm:mt-4 sm:text-xs">

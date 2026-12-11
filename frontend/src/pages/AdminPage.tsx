@@ -1,369 +1,145 @@
-import { useState, type FormEvent } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  apiRequest,
-  imageSrc,
-  type ProductsPageResponse,
-} from "@/lib/catalogRepository";
-import type { IProduct } from "@/types";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { useState, type FormEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, ArrowUpRight, CheckCircle2, LayoutDashboard, Loader2, LockKeyhole, LogOut, Package, Plus, RefreshCw, ShieldCheck, Sparkles } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import AdminOverview from '@/components/admin/AdminOverview';
+import AdminCatalog from '@/components/admin/AdminCatalog';
+import ProductEditor, { type SaveProduct } from '@/components/admin/ProductEditor';
+import { AdminApiError, adminRequest, loadAdminCatalog, type AdminProduct } from '@/components/admin/catalog';
+import '@/components/admin/admin.css';
 
-type AdminProduct = IProduct & {
-  isActive: boolean;
-  imageDetails: { id: number; url: string }[];
-};
-const empty = {
-  name: "",
-  brand: "",
-  price: 0,
-  volumeMl: 100,
-  gender: "unisex",
-  rating: 0,
-  description: "",
-  featured: false,
-  isActive: true,
-};
+const sections = [
+  { id: 'overview', label: 'Обзор', icon: LayoutDashboard },
+  { id: 'catalog', label: 'Все ароматы', icon: Package },
+  { id: 'featured', label: 'Избранная коллекция', icon: Sparkles },
+] as const;
+type Section = typeof sections[number]['id'];
+
 export default function AdminPage() {
-  const [token, setToken] = useState("");
-  const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [page, setPage] = useState(1);
-  const [id, setId] = useState<number>();
-  const [form, setForm] = useState(empty);
+  const [token, setToken] = useState('');
+  const [loginBusy, setLoginBusy] = useState(false);
+  const [loginError, setLoginError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [actionError, setActionError] = useState('');
+  const [pendingId, setPendingId] = useState<number>();
+  const [editor, setEditor] = useState<AdminProduct | null | undefined>();
+  const [params, setParams] = useSearchParams();
+  const section: Section = sections.find(s => s.id === params.get('section'))?.id ?? 'overview';
   const client = useQueryClient();
-  const { data, error, isPending } = useQuery({
-    queryKey: ["admin-products", token, page],
-    enabled: !!token,
-    retry: false,
-    queryFn: () =>
-      apiRequest<Omit<ProductsPageResponse, "data"> & { data: AdminProduct[] }>(
-        `/admin/products?page=${page}&pageSize=16`,
-        { headers: { Authorization: `Bearer ${token}` } },
-      ),
-  });
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
-    setMessage("");
-    try {
-      await action();
-      await client.invalidateQueries();
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Ошибка запроса");
-    } finally {
-      setBusy(false);
+  const navigate = (next: Section) => setParams(next === 'overview' ? {} : { section: next });
+  function logout() {
+    setToken(''); setEditor(undefined); setNotice(''); setActionError('');
+    client.removeQueries({ queryKey: ['admin-catalog'] });
+  }
+  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+    try { return await adminRequest<T>(token, path, init); }
+    catch (e) {
+      if (e instanceof AdminApiError && e.status === 401) {
+        logout(); setLoginError('Сессия завершена. Войдите снова.');
+      }
+      throw e;
     }
   }
-  function edit(product: AdminProduct) {
-    setId(product.id);
-    setForm({
-      name: product.name,
-      brand: product.brand,
-      price: product.price,
-      volumeMl: Number(product.volume),
-      gender: product.gender,
-      rating: product.rating,
-      description: product.description,
-      featured: product.featured,
-      isActive: product.isActive,
-    });
+  const catalog = useQuery({
+    queryKey: ['admin-catalog', token], enabled: !!token,
+    queryFn: () => loadAdminCatalog(token), retry: false,
+  });
+  const products = catalog.data ?? [];
+  const sessionExpired = catalog.error instanceof AdminApiError && catalog.error.status === 401;
+  const patch = (id: number, body: unknown) => request<AdminProduct>(`/admin/products/${id}`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+  });
+  async function toggle(product: AdminProduct, field: 'featured' | 'isActive') {
+    setPendingId(product.id); setActionError(''); setNotice('');
+    try {
+      await patch(product.id, { [field]: !product[field] });
+      setNotice(field === 'featured' ? (product.featured ? 'Аромат убран из избранной коллекции' : 'Аромат добавлен в избранную коллекцию') : (product.isActive ? 'Аромат скрыт с витрины' : 'Аромат опубликован на витрине'));
+      await client.invalidateQueries();
+    } catch (e) { setActionError(e instanceof Error ? e.message : 'Не удалось обновить товар'); }
+    finally { setPendingId(undefined); }
   }
-  const request = (path: string, method: string, body?: unknown) =>
-    apiRequest<AdminProduct>(path, {
-      method,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  const save: SaveProduct = async (id, form, files, onSaved, onUploaded) => {
+    setNotice(''); setActionError('');
+    const saved = await request<AdminProduct>(id ? `/admin/products/${id}` : '/admin/products', {
+      method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(form),
     });
-  function save(e: FormEvent) {
-    e.preventDefault();
-    void run(async () => {
-      const product = await request(
-        id ? `/admin/products/${id}` : "/admin/products",
-        id ? "PATCH" : "POST",
-        form,
-      );
-      setId(product.id);
-      setMessage("Товар сохранён");
-    });
+    // Keep the new id if uploading fails, so a retry never creates a duplicate.
+    onSaved(saved);
+    if (files.length) {
+      const body = new FormData(); files.forEach(file => body.append('images', file));
+      try {
+        const uploaded = await request<AdminProduct>(`/admin/products/${saved.id}/images`, { method: 'POST', body });
+        onSaved(uploaded); onUploaded();
+      } catch (e) {
+        await client.invalidateQueries();
+        throw new Error(`Аромат сохранён, но фото не загрузились: ${e instanceof Error ? e.message : 'повторите загрузку'}`);
+      }
+    }
+    await client.invalidateQueries();
+    setNotice('Аромат сохранён. Каталог обновлён.');
+  };
+  async function photoAction(id: number, value: number[] | number) {
+    await request(`/admin/products/${id}/images/${Array.isArray(value) ? 'reorder' : value}`, Array.isArray(value) ? {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ imageIds: value }),
+    } : { method: 'DELETE' });
+    await client.invalidateQueries();
   }
-  if (!token)
-    return (
-      <section className="mx-auto max-w-md px-4 py-16">
-        <h1 className="mb-6 text-2xl">Вход администратора</h1>
-        <form
-          className="space-y-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const fields = new FormData(e.currentTarget);
-            void run(async () => {
-              const result = await apiRequest<{ accessToken: string }>(
-                "/auth/login",
-                {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({
-                    login: fields.get("login"),
-                    password: fields.get("password"),
-                  }),
-                },
-              );
-              setToken(result.accessToken);
-            });
-          }}
-        >
-          <label className="block">
-            Логин
-            <Input name="login" autoComplete="username" required />
-          </label>
-          <label className="block">
-            Пароль
-            <Input
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-            />
-          </label>
-          <Button disabled={busy}>Войти</Button>
+  async function login(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    setLoginBusy(true); setLoginError('');
+    try {
+      // A new login must not reuse a failed or expired catalog query.
+      client.removeQueries({ queryKey: ['admin-catalog'] });
+      const result = await adminRequest<{ accessToken: string }>('', '/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ login: fields.get('login'), password: fields.get('password') }),
+      });
+      setToken(result.accessToken);
+    } catch (e) { setLoginError(e instanceof Error ? e.message : 'Не удалось войти'); }
+    finally { setLoginBusy(false); }
+  }
+
+  if (!token || sessionExpired) return <main className="admin-workspace grid min-h-dvh lg:grid-cols-2">
+    <section className="relative hidden overflow-hidden bg-primary p-14 text-primary-foreground lg:flex lg:flex-col lg:justify-between">
+      <div aria-hidden className="admin-orbit absolute -bottom-40 -right-52 h-[650px] w-[650px] rounded-full border border-accent/30" />
+      <Link to="/" className="relative w-fit font-serif text-3xl tracking-wide">Déjà vu <span className="text-accent">Parfume</span></Link>
+      <div className="relative max-w-md py-20"><p className="text-xs uppercase tracking-[0.3em] text-accent">Искусство выбирать ароматы</p><h1 className="mt-6 font-serif text-6xl font-light leading-tight xl:text-7xl">Ваша коллекция.<br /><span className="italic text-accent">Ваше вдохновение.</span></h1><p className="mt-7 max-w-sm text-sm leading-7 text-primary-foreground/65">Каждый флакон хранит историю. Здесь вы управляете тем, как её увидят ваши покупатели.</p></div>
+      <p className="relative text-xs tracking-wide text-primary-foreground/50">DEJAVUE · ПАНЕЛЬ УПРАВЛЕНИЯ</p>
+    </section>
+    <section className="flex items-center justify-center px-6 py-12 sm:px-12">
+      <div className="w-full max-w-sm"><Link to="/" className="mb-12 inline-flex items-center gap-2 text-xs text-muted-foreground"><ArrowLeft className="h-3.5 w-3.5" />На витрину</Link><div className="mb-6 flex h-12 w-12 items-center justify-center rounded-2xl border bg-card text-primary"><LockKeyhole className="h-5 w-5" /></div><p className="admin-eyebrow">Déjà vu Parfume</p><h2 className="admin-heading mt-3 text-4xl">Рады вашему возвращению</h2><p className="mt-3 text-sm text-muted-foreground">Войдите, чтобы управлять коллекцией ароматов.</p>
+        <form className="mt-8 space-y-5" onSubmit={login}>
+          <label className="admin-field">Логин<Input name="login" autoComplete="username" placeholder="Ваш логин" required disabled={loginBusy} className="h-12 bg-card" /></label>
+          <label className="admin-field">Пароль<Input name="password" type="password" autoComplete="current-password" placeholder="Ваш пароль" required disabled={loginBusy} className="h-12 bg-card" /></label>
+          {(loginError || sessionExpired) && <p role="alert" className="rounded-lg border border-destructive/20 bg-destructive/5 p-3 text-sm text-destructive">{loginError || 'Сессия завершена. Войдите снова.'}</p>}
+          <Button className="h-12 w-full" disabled={loginBusy}>{loginBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUpRight className="h-4 w-4" />}{loginBusy ? 'Входим…' : 'Войти в панель'}</Button>
         </form>
-        <p role="status" className="mt-4">
-          {message}
-        </p>
-      </section>
-    );
-  return (
-    <section className="mx-auto max-w-6xl space-y-6 px-4 py-10">
-      <div className="flex flex-wrap justify-between gap-3">
-        <h1 className="text-2xl">Управление каталогом</h1>
-        <Button
-          variant="outline"
-          onClick={() => {
-            setToken("");
-            client.removeQueries({ queryKey: ["admin-products"] });
-          }}
-        >
-          Выйти
-        </Button>
-      </div>
-      <p role="status">{message || error?.message}</p>
-      <div className="grid gap-8 md:grid-cols-2">
-        <div className="space-y-4">
-          <Button
-            onClick={() => {
-              setId(undefined);
-              setForm({ ...empty });
-            }}
-          >
-            Новый товар
-          </Button>
-          {isPending ? (
-            <p>Загрузка…</p>
-          ) : (
-            data?.data.map((p) => (
-              <article key={p.id} className="space-y-2 rounded border p-3">
-                <p>
-                  {p.brand} — {p.name}, {p.volume} мл —{" "}
-                  {p.price.toLocaleString("ru-RU")} ₽ {!p.isActive && "(скрыт)"}
-                </p>
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => edit(p)}
-                >
-                  Редактировать
-                </Button>
-                <div className="flex flex-wrap gap-3">
-                  {p.imageDetails.map((img) => (
-                    <div key={img.id}>
-                      <img
-                        src={imageSrc(img.url)}
-                        alt={p.name}
-                        className="h-20 w-20 object-cover"
-                      />
-                      <Button
-                        variant="ghost"
-                        disabled={busy}
-                        onClick={() =>
-                          void run(async () => {
-                            await request(
-                              `/admin/products/${p.id}/images/${img.id}`,
-                              "DELETE",
-                            );
-                          })
-                        }
-                      >
-                        Удалить фото
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        disabled={busy}
-                        onClick={() =>
-                          void run(async () => {
-                            await request(
-                              `/admin/products/${p.id}/images/reorder`,
-                              "PATCH",
-                              {
-                                imageIds: [
-                                  img.id,
-                                  ...p.imageDetails
-                                    .filter((i) => i.id !== img.id)
-                                    .map((i) => i.id),
-                                ],
-                              },
-                            );
-                          })
-                        }
-                      >
-                        Главное
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-                <label className="block">
-                  Добавить фото (до 3, до 10 МБ)
-                  <Input
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    multiple
-                    disabled={busy || p.imageDetails.length >= 3}
-                    onChange={(e) => {
-                      const files = Array.from(e.target.files ?? []);
-                      e.target.value = "";
-                      if (!files.length) return;
-                      void run(async () => {
-                        const body = new FormData();
-                        files.forEach((f) => body.append("images", f));
-                        await apiRequest(`/admin/products/${p.id}/images`, {
-                          method: "POST",
-                          headers: { Authorization: `Bearer ${token}` },
-                          body,
-                        });
-                      });
-                    }}
-                  />
-                </label>
-              </article>
-            ))
-          )}
-          <div className="flex items-center gap-3">
-            <Button
-              disabled={page <= 1 || busy}
-              onClick={() => setPage((p) => p - 1)}
-            >
-              Назад
-            </Button>
-            <span>{page}</span>
-            <Button
-              disabled={!data || page >= data.meta.pagination.pageCount || busy}
-              onClick={() => setPage((p) => p + 1)}
-            >
-              Далее
-            </Button>
-          </div>
-        </div>
-        <form className="space-y-4" onSubmit={save}>
-          <h2 className="text-xl">{id ? `Товар №${id}` : "Новый товар"}</h2>
-          <label className="block">
-            Название
-            <Input
-              required
-              maxLength={500}
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-            />
-          </label>
-          <label className="block">
-            Бренд
-            <Input
-              required
-              maxLength={255}
-              value={form.brand}
-              onChange={(e) => setForm({ ...form, brand: e.target.value })}
-            />
-          </label>
-          <label className="block">
-            Цена, ₽
-            <Input
-              type="number"
-              min={0}
-              max={2147483647}
-              required
-              value={form.price}
-              onChange={(e) =>
-                setForm({ ...form, price: Number(e.target.value) })
-              }
-            />
-          </label>
-          <label className="block">
-            Объём, мл
-            <Input
-              type="number"
-              min={1}
-              max={100000}
-              required
-              value={form.volumeMl}
-              onChange={(e) =>
-                setForm({ ...form, volumeMl: Number(e.target.value) })
-              }
-            />
-          </label>
-          <label className="block">
-            Пол
-            <select
-              className="ml-3 rounded border p-2"
-              value={form.gender}
-              onChange={(e) => setForm({ ...form, gender: e.target.value })}
-            >
-              <option value="unisex">Унисекс</option>
-              <option value="female">Женский</option>
-              <option value="male">Мужской</option>
-            </select>
-          </label>
-          <label className="block">
-            Рейтинг
-            <Input
-              type="number"
-              min={0}
-              max={5}
-              value={form.rating}
-              onChange={(e) =>
-                setForm({ ...form, rating: Number(e.target.value) })
-              }
-            />
-          </label>
-          <label className="block">
-            Описание
-            <textarea
-              className="block min-h-32 w-full rounded border p-2"
-              maxLength={20000}
-              value={form.description}
-              onChange={(e) =>
-                setForm({ ...form, description: e.target.value })
-              }
-            />
-          </label>
-          <label className="block">
-            <input
-              type="checkbox"
-              checked={form.featured}
-              onChange={(e) => setForm({ ...form, featured: e.target.checked })}
-            />{" "}
-            Избранная коллекция
-          </label>
-          <label className="block">
-            <input
-              type="checkbox"
-              checked={form.isActive}
-              onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
-            />{" "}
-            Показывать на витрине
-          </label>
-          <Button disabled={busy}>Сохранить</Button>
-        </form>
+        <p className="mt-8 flex items-center justify-center gap-2 text-xs text-muted-foreground"><ShieldCheck className="h-4 w-4" />Доступ только для администратора</p>
       </div>
     </section>
-  );
+  </main>;
+
+  const title = section === 'overview' ? 'Всё начинается с аромата' : section === 'catalog' ? 'Ваша коллекция ароматов' : 'Избранная коллекция';
+  return <div className="admin-workspace min-h-dvh lg:grid lg:grid-cols-[244px_minmax(0,1fr)]">
+    <aside className="border-b bg-card lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col lg:border-b-0 lg:border-r">
+      <Link to="/admin" className="block px-6 py-6 lg:py-9"><span className="font-serif text-2xl font-semibold text-primary">Déjà vu Parfume</span><span className="mt-1 block text-[9px] uppercase tracking-[0.24em] text-muted-foreground">Управление коллекцией</span></Link>
+      <p className="admin-eyebrow mb-3 hidden px-6 lg:block">Рабочее пространство</p>
+      <nav aria-label="Разделы панели" className="flex gap-1 overflow-x-auto px-3 pb-3 lg:flex-col lg:px-4">{sections.map(({ id, label, icon: Icon }) => <button key={id} onClick={() => navigate(id)} aria-current={section === id ? 'page' : undefined} className={`flex shrink-0 items-center gap-3 rounded-lg px-3 py-3 text-left text-xs transition-colors ${section === id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'}`}><Icon className="h-4 w-4 shrink-0" /><span>{label}</span>{id === 'catalog' && catalog.data && <span className="ml-auto pl-2 text-[10px] opacity-60">{products.length}</span>}</button>)}</nav>
+      <div className="mt-auto hidden p-4 lg:block"><div className="mb-4 rounded-xl border border-accent/30 bg-secondary/40 p-4"><Sparkles className="mb-3 h-5 w-5 text-accent" /><p className="font-serif text-xl">Детали создают впечатление</p><p className="mt-2 text-[11px] leading-5 text-muted-foreground">Красивые фотографии и точные описания раскрывают характер вашей коллекции.</p></div><Link to="/" className="flex items-center justify-between rounded-lg px-3 py-3 text-xs text-muted-foreground hover:bg-secondary">Перейти на витрину <ArrowUpRight className="h-4 w-4" /></Link></div>
+    </aside>
+    <div className="min-w-0">
+      <header className="flex min-h-20 items-center justify-between gap-3 border-b bg-card/60 px-5 sm:px-8 lg:px-10"><p className="text-xs text-muted-foreground">Панель управления <span className="mx-2 opacity-40">/</span><span className="text-foreground">{sections.find(s => s.id === section)?.label}</span></p><div className="flex items-center gap-3"><span className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex"><span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-primary"><ShieldCheck className="h-4 w-4" /></span>Администратор</span><Button variant="ghost" size="icon" onClick={logout} aria-label="Выйти из панели" title="Выйти"><LogOut className="h-4 w-4" /></Button></div></header>
+      <main className="mx-auto max-w-[1500px] px-4 py-7 sm:px-8 sm:py-9 lg:px-10">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-5"><div><p className="admin-eyebrow">{section === 'overview' ? 'Коллекция под вашим контролем' : 'Каталог Dejavue'}</p><h1 className="admin-heading mt-2 text-3xl sm:text-4xl lg:text-[42px]">{title}</h1><p className="mt-3 max-w-xl text-xs leading-6 text-muted-foreground">{section === 'overview' ? 'Состояние витрины, избранные ароматы и внимание к каждой детали.' : section === 'featured' ? 'Выберите акценты витрины. На главной показываются первые 6 активных избранных ароматов.' : 'Создавайте, редактируйте и открывайте покупателям новые истории.'}</p></div><div className="flex gap-2"><Button variant="outline" size="icon" disabled={catalog.isFetching} onClick={() => void catalog.refetch()} aria-label="Обновить каталог" title="Обновить"><RefreshCw className={`h-4 w-4 ${catalog.isFetching ? 'animate-spin' : ''}`} /></Button><Button onClick={() => setEditor(null)}><Plus className="h-4 w-4" />Добавить аромат</Button></div></div>
+        {notice && <p role="status" className="mb-5 flex items-center gap-2 rounded-xl border border-primary/15 bg-primary/5 p-4 text-sm text-primary"><CheckCircle2 className="h-4 w-4 shrink-0" />{notice}</p>}
+        {actionError && <p role="alert" className="mb-5 rounded-xl border border-destructive/20 bg-destructive/5 p-4 text-sm text-destructive">{actionError}</p>}
+        {catalog.isPending ? <div role="status" className="admin-panel flex min-h-72 items-center justify-center gap-3 text-sm text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin" />Собираем вашу коллекцию…</div> : catalog.isError ? <div role="alert" className="admin-panel py-16 text-center"><p className="font-serif text-2xl">Не удалось загрузить каталог</p><p className="mx-auto my-4 max-w-md px-4 text-sm text-muted-foreground">{catalog.error.message}</p><Button variant="outline" onClick={() => void catalog.refetch()}>Попробовать снова</Button></div> : section === 'overview' ? <AdminOverview products={products} onCatalog={() => navigate('catalog')} onFeatured={() => navigate('featured')} onEdit={setEditor} /> : <AdminCatalog key={section} products={products} featuredOnly={section === 'featured'} pendingId={pendingId} onEdit={setEditor} onCreate={() => setEditor(null)} onCatalog={() => navigate('catalog')} onToggle={(p, field) => void toggle(p, field)} />}
+        <footer className="mt-10 flex flex-wrap justify-between gap-3 border-t pt-5 text-[10px] uppercase tracking-[0.14em] text-muted-foreground/70"><span>Déjà vu Parfume · Управление коллекцией</span><Link to="/" className="flex items-center gap-1 hover:text-primary">Открыть витрину <ArrowUpRight className="h-3 w-3" /></Link></footer>
+      </main>
+    </div>
+    {editor !== undefined && <ProductEditor key={editor?.id ?? 'new'} product={editor} onClose={() => setEditor(undefined)} onSave={save} onPhotoAction={photoAction} />}
+  </div>;
 }

@@ -1,186 +1,95 @@
-import { useRef, useMemo, useEffect, useState } from "react";
-import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { Loader2 } from "lucide-react";
-import { useInfiniteProducts } from "@/hooks/useInfiniteProducts";
-import { ProductCard } from "./product-card";
-import { IProduct } from "@/types";
-import Loader from "@/components/ui/Loader";
+import { useRef, useMemo, useEffect, useLayoutEffect, useState } from 'react';
+import { useWindowVirtualizer } from '@tanstack/react-virtual';
+import { Loader2 } from 'lucide-react';
+import { useInfiniteProducts } from '@/hooks/useInfiniteProducts';
+import { ProductCard } from './product-card';
+import { Button } from './ui/button';
+import type { IProduct } from '@/types';
+import type { CatalogQuery } from '@/lib/catalogRepository';
 
-/** Совпадает с Tailwind `lg:` — столько карточек в одной виртуальной строке, сколько колонок в сетке. */
-function useCatalogGridCols(): 2 | 3 {
-  const [cols, setCols] = useState<2 | 3>(2);
-
-  useEffect(() => {
-    const mq = window.matchMedia("(min-width: 1024px)");
-    const sync = () => setCols(mq.matches ? 3 : 2);
-    sync();
-    mq.addEventListener("change", sync);
-    return () => mq.removeEventListener("change", sync);
-  }, []);
-
-  return cols;
-}
-
-interface VirtualProductGridProps {
-  filters?: {
-    genders: string[];
-    brands: string[];
-    volume: string;
-  };
-  sortBy?: string;
-}
-
-export function VirtualProductGrid({
-  filters,
-  sortBy,
-}: VirtualProductGridProps) {
+export function VirtualProductGrid({ filters, sortBy }: { filters?: CatalogQuery; sortBy?: string }) {
   const listRef = useRef<HTMLDivElement>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
-  const gridCols = useCatalogGridCols();
-
+  const [layout, setLayout] = useState({ columns: 2, rowHeight: 500, scrollMargin: 0 });
   const {
-    data,
-    fetchNextPage,
-    hasNextPage,
-    isFetchingNextPage,
-    isLoading,
-    isError,
-    error,
+    data, fetchNextPage, hasNextPage, isFetchingNextPage, isPending, isError, error,
+    isPlaceholderData, isFetching, refetch,
   } = useInfiniteProducts(16, { ...filters, sortBy });
 
-  // Объединяем все страницы в один массив
-  const allProducts = useMemo(() => {
-    return data?.pages.flatMap((page) => page.data) ?? [];
-  }, [data]);
-
-  const filteredProducts = allProducts;
-
-  // Группируем продукты в ряды
+  const products = useMemo(() => data?.pages.flatMap(page => page.data) ?? [], [data]);
   const rows = useMemo(() => {
-    const rowsArray: IProduct[][] = [];
-    for (let i = 0; i < filteredProducts.length; i += gridCols) {
-      rowsArray.push(filteredProducts.slice(i, i + gridCols));
-    }
-    return rowsArray;
-  }, [filteredProducts, gridCols]);
+    const result: IProduct[][] = [];
+    for (let i = 0; i < products.length; i += layout.columns) result.push(products.slice(i, i + layout.columns));
+    return result;
+  }, [products, layout.columns]);
 
-  // Window Virtualizer — скролл всей страницы
-  const rowVirtualizer = useWindowVirtualizer({
-    count: rows.length,
-    estimateSize: () => (gridCols === 3 ? 300 : 420),
-    overscan: 3,
-    scrollMargin: listRef.current?.offsetTop ?? 0,
-  });
-
-  // Intersection Observer для подгрузки (работает с window)
-  useEffect(() => {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const [entry] = entries;
-        if (entry.isIntersecting && hasNextPage && !isFetchingNextPage) {
-          fetchNextPage();
-        }
-      },
-      {
-        root: null, // window
-        rootMargin: "300px",
-        threshold: 0,
-      },
-    );
-
-    if (loadMoreRef.current) {
-      observer.observe(loadMoreRef.current);
-    }
-
+  // Measure the actual CSS columns/width before paint. The same image ratio and
+  // fixed information area determine both real and estimated card heights.
+  // This observer stays mounted across query changes.
+  useLayoutEffect(() => {
+    const element = listRef.current;
+    if (!element) return;
+    const measure = () => {
+      const style = getComputedStyle(element);
+      const columns = Number(style.getPropertyValue('--catalog-columns')) || 2;
+      const gap = parseFloat(style.getPropertyValue('--catalog-gap')) || 12;
+      const body = parseFloat(style.getPropertyValue('--perfume-card-body')) || 224;
+      const maxWidth = parseFloat(style.getPropertyValue('--perfume-card-max-width')) || 300;
+      const rect = element.getBoundingClientRect();
+      const width = Math.min(maxWidth, (rect.width - gap * (columns - 1)) / columns);
+      const rowHeight = (Math.max(0, width - 2) * 5 / 4) + body + 2 + gap;
+      const scrollMargin = rect.top + window.scrollY;
+      setLayout(previous => previous.columns === columns && Math.abs(previous.rowHeight - rowHeight) < .5 && Math.abs(previous.scrollMargin - scrollMargin) < .5
+        ? previous : { columns, rowHeight, scrollMargin });
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    measure();
     return () => observer.disconnect();
-  }, [fetchNextPage, hasNextPage, isFetchingNextPage]);
+  }, []);
 
-  if (isLoading) {
-    return (
-      <div className="relative min-h-[500px] overflow-hidden">
-        <Loader />
-      </div>
-    );
-  }
+  const virtualizer = useWindowVirtualizer({
+    count: rows.length,
+    estimateSize: () => layout.rowHeight,
+    overscan: 3,
+    scrollMargin: layout.scrollMargin,
+  });
+  useLayoutEffect(() => { virtualizer.measure(); }, [layout.rowHeight, layout.columns, virtualizer]);
 
-  if (isError) {
-    return (
-      <div className="py-16 text-center">
-        <p className="text-destructive">
-          Ошибка загрузки: {error?.message || "Неизвестная ошибка"}
-        </p>
-      </div>
-    );
-  }
+  useEffect(() => {
+    const element = loadMoreRef.current;
+    if (!element || !hasNextPage || isFetchingNextPage || isPlaceholderData || isError) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry.isIntersecting) void fetchNextPage();
+    }, { rootMargin: '300px' });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [fetchNextPage, hasNextPage, isFetchingNextPage, isPlaceholderData, isError]);
 
-  if (filteredProducts.length === 0) {
-    return (
-      <div className="py-16 text-center sm:py-20">
-        <p className="text-base text-muted-foreground sm:text-lg">
-          Нет товаров, соответствующих вашим фильтрам
-        </p>
-      </div>
-    );
-  }
-
-  const virtualRows = rowVirtualizer.getVirtualItems();
-
-  return (
-    <div>
-      {/* Контейнер для виртуализации с window scroll */}
-      <div
-        ref={listRef}
-        style={{
-          height: `${rowVirtualizer.getTotalSize()}px`,
-          width: "100%",
-          position: "relative",
-        }}
-      >
-        {/* Рендерим только видимые ряды */}
-        {virtualRows.map((virtualRow) => {
-          const row = rows[virtualRow.index];
-
-          return (
-            <div
-              key={virtualRow.key}
-              data-index={virtualRow.index}
-              ref={rowVirtualizer.measureElement}
-              style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                width: "100%",
-                transform: `translateY(${virtualRow.start - rowVirtualizer.options.scrollMargin}px)`,
-              }}
-            >
-              <div
-                className={`grid gap-3 pb-4 sm:gap-4 md:gap-6 lg:justify-items-center ${
-                  gridCols === 2 ? "grid-cols-2" : "grid-cols-3"
-                }`}
-              >
-                {row.map((product) => (
-                  <ProductCard key={product.id} perfume={product} />
-                ))}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Триггер для Intersection Observer */}
-      <div ref={loadMoreRef} className="h-1" />
-
-      {/* Индикатор загрузки */}
-      {isFetchingNextPage && (
-        <div className="flex items-center justify-center py-4">
-          <Loader2 className="h-6 w-6 animate-spin text-primary" />
-          <span className="ml-2 text-sm text-muted-foreground">
-            Загрузка...
-          </span>
-        </div>
-      )}
+  const total = data?.pages[0]?.meta.pagination.total ?? 0;
+  return <section className="catalog-results" aria-label="Результаты каталога" aria-busy={isFetching}>
+    <div className="catalog-results__status" role="status" aria-live="polite">
+      {isPlaceholderData ? <span className="inline-flex items-center gap-2"><Loader2 className="h-3.5 w-3.5 animate-spin" />Обновляем подборку…</span>
+        : isPending ? 'Подбираем ароматы…' : isError ? 'Не удалось обновить подборку' : `Найдено ароматов: ${total}`}
     </div>
-  );
+    <div ref={listRef} className="catalog-virtual-list">
+      {isPending ? <div className="catalog-product-row catalog-skeletons" aria-hidden="true">{Array.from({ length: 6 }, (_, index) => <div key={index} className="perfume-card-skeleton"><div className="perfume-card-skeleton__image" /><div className="perfume-card-skeleton__body"><span /><span /><span /></div></div>)}</div>
+        : isError ? <div className="catalog-state" role="alert"><h2>Не удалось загрузить ароматы</h2><p>{error.message}</p><Button variant="outline" onClick={() => void refetch()}>Попробовать снова</Button></div>
+        : products.length === 0 ? <div className="catalog-state"><h2>Аромат пока не найден</h2><p>Попробуйте изменить условия или снять один из фильтров.</p></div>
+        : <div className="catalog-virtual-list__items" inert={isPlaceholderData} style={{ height: virtualizer.getTotalSize() }}>
+          {virtualizer.getVirtualItems().map(virtualRow => <div
+            key={virtualRow.key} data-index={virtualRow.index} ref={virtualizer.measureElement}
+            className="catalog-product-row catalog-product-row--virtual"
+            style={{ transform: `translateY(${virtualRow.start - layout.scrollMargin}px)` }}
+          >{rows[virtualRow.index].map(product => <ProductCard key={product.id} perfume={product} />)}</div>)}
+        </div>}
+    </div>
+    <div ref={loadMoreRef} className="h-px" />
+    <div className="catalog-results__more" role="status">
+      {isFetchingNextPage ? <><Loader2 className="h-4 w-4 animate-spin" />Загружаем ещё ароматы…</>
+        : !isPending && !isError && products.length > 0 && !isPlaceholderData ? `Показано ${products.length} из ${total}` : null}
+    </div>
+  </section>;
 }
 
 export default VirtualProductGrid;

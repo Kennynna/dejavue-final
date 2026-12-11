@@ -11,6 +11,8 @@ export class ProductResponseDto {
   @Expose() name!: string;
   @Expose() brand!: string;
   @Expose() price!: number;
+  @Expose() salePrice!: number | null;
+  @Expose() isNew!: boolean;
   @Expose() gender!: string;
   @Expose() volume!: string;
   @Expose() rating!: number;

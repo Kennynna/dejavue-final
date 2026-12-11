@@ -1,17 +1,45 @@
 {
-  "version": 1,
   "skills": {
+    "add-component": {
+      "commit": "aa9815f426e9520841c4aa15a341bfd9f866091f",
+      "computedHash": "93493c999ff62d58bd8b131ce83a7173de5bbaf8f3553f6c158581e86f867596",
+      "skillPath": ".claude/skills/add-component/SKILL.md",
+      "source": "ahpxex/open-dashboard",
+      "sourceType": "github"
+    },
     "docker-project-foundations": {
-      "source": "docker/skills",
-      "sourceType": "github",
+      "computedHash": "67b9b39419c68097af89fc5188bf1574a7cd925991ebf795b724da56804bf829",
       "skillPath": "skills/docker-project-foundations/SKILL.md",
-      "computedHash": "7b7cc4fb8b60b65f60aefc203b5f21e55b85b0bc1d1db512b1dba36d3c278112"
+      "source": "docker/skills",
+      "sourceType": "github"
     },
     "nestjs-best-practices": {
-      "source": "Kadajett/agent-nestjs-skills",
-      "sourceType": "github",
+      "computedHash": "15dfabf74412bab8e6232cbe111b56048aac496d2f151a08995f305475d82fad",
       "skillPath": "skills/nestjs-best-practices/SKILL.md",
-      "computedHash": "29c326e77d1462ed9526996acae5da0cf4003146982abc8c67378f5dbad6b181"
+      "source": "Kadajett/agent-nestjs-skills",
+      "sourceType": "github"
+    },
+    "rebrand": {
+      "commit": "aa9815f426e9520841c4aa15a341bfd9f866091f",
+      "computedHash": "3bc3cb96340816d07c831bec020cb8758e47a1dc7da0b3cc54a9a8d5897a5e01",
+      "skillPath": ".claude/skills/rebrand/SKILL.md",
+      "source": "ahpxex/open-dashboard",
+      "sourceType": "github"
+    },
+    "scaffold-dashboard": {
+      "commit": "aa9815f426e9520841c4aa15a341bfd9f866091f",
+      "computedHash": "421a7008288c44a64f620075efca15f23a756d9c4c71b9ab3ab5277ba5e963ae",
+      "skillPath": ".claude/skills/scaffold-dashboard/SKILL.md",
+      "source": "ahpxex/open-dashboard",
+      "sourceType": "github"
+    },
+    "vercel-react-best-practices": {
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+      "computedHash": "5b2570ca07db182833ba721f0f2c4482370a91a2d4b494050c3388fb8efe6a05",
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }

@@ -22,6 +22,11 @@ export class ProductsService {
   async one(id: number, admin = false) {
     return serialize(await this.repository.one(id, admin));
   }
+  async saleSelection() {
+    const query = Object.assign(new QueryProductsDto(), { sale: true, pageSize: 6 });
+    const result = await this.repository.list(query, false, true);
+    return { ...result, data: result.data.map(serialize) };
+  }
   brands() { return this.repository.brands(); }
   async create(dto: CreateProductDto) {
     return serialize(await this.repository.create(dto));

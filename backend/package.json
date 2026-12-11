@@ -9,7 +9,8 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "db:set-admin": "tsx scripts/set-admin.ts",
-    "test": "tsx --test test/*.test.ts"
+    "test": "tsx --test --test-concurrency=1 test/*.test.ts",
+    "test:integration": "node scripts/test-isolated.cjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

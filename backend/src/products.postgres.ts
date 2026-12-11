@@ -6,19 +6,25 @@ import {
 import { Database } from "./database";
 import { ProductsRepository } from "./products.repository";
 import { ProductResponseDto } from "./products.response";
+import { getSaleValidationError } from './domain/product-pricing';
 import {
   CreateProductDto,
   UpdateProductDto,
   QueryProductsDto,
 } from "./products.dto";
 
-const selection = `SELECT p.id,p.name,p.brand,p.price,p.gender,p.volume_ml::text AS volume,p.rating,p.description,p.featured,
+const saleCondition = '(p.sale_price IS NOT NULL AND p.sale_price>0 AND p.sale_price<p.price)';
+// The DB CHECK guarantees every non-null sale_price is valid; this also uses the price index.
+const effectivePrice = 'COALESCE(p.sale_price,p.price)';
+const selection = `SELECT p.id,p.name,p.brand,p.price,p.sale_price AS "salePrice",p.is_new AS "isNew",p.gender,p.volume_ml::text AS volume,p.rating,p.description,p.featured,
  p.is_active AS "isActive",COALESCE((SELECT json_agg(i.storage_path ORDER BY i.sort_order,i.id) FROM product_images i WHERE i.product_id=p.id),'[]') AS images,
  COALESCE((SELECT json_agg(json_build_object('id',i.id,'url',i.storage_path) ORDER BY i.sort_order,i.id) FROM product_images i WHERE i.product_id=p.id),'[]') AS "imageDetails" FROM products p`;
 const fields: Record<string, string> = {
   name: "name",
   brand: "brand",
   price: "price",
+  salePrice: "sale_price",
+  isNew: "is_new",
   volumeMl: "volume_ml",
   gender: "gender",
   rating: "rating",
@@ -31,7 +37,7 @@ const fields: Record<string, string> = {
 export class PostgresProductsRepository extends ProductsRepository {
   constructor(private readonly db: Database) { super(); }
 
-  async list(q: QueryProductsDto, admin = false) {
+  async list(q: QueryProductsDto, admin = false, random = false) {
     const args: unknown[] = [];
     const where = [admin ? "TRUE" : "p.is_active=true"];
     const add = (sql: string, value: unknown) => {
@@ -45,6 +51,9 @@ export class PostgresProductsRepository extends ProductsRepository {
         q.brands.map((b) => b.toLowerCase()),
       );
     if (q.featured !== undefined) add("p.featured=?", q.featured);
+    if (q.sale !== undefined) where.push(q.sale ? saleCondition : `NOT ${saleCondition}`);
+    if (q.new !== undefined) add('p.is_new=?', q.new);
+    if (q.search) add("strpos(lower(p.name || ' ' || p.brand),lower(?))>0", q.search);
     if (q.volume && q.volume !== "all")
       add(
         q.volume === "100+" ? "p.volume_ml>=?" : "p.volume_ml<=?",
@@ -52,8 +61,8 @@ export class PostgresProductsRepository extends ProductsRepository {
       );
     const order: Record<string, string> = {
       default: "p.id",
-      "price-asc": "p.price ASC,p.id",
-      "price-desc": "p.price DESC,p.id",
+      "price-asc": `${effectivePrice} ASC,p.id`,
+      "price-desc": `${effectivePrice} DESC,p.id`,
       rating: "p.rating DESC,p.id",
       name: "p.name,p.id",
     };
@@ -71,7 +80,7 @@ export class PostgresProductsRepository extends ProductsRepository {
         selection +
           clause +
           " ORDER BY " +
-          order[q.sortBy ?? "default"] +
+          (random ? 'random()' : order[q.sortBy ?? "default"]) +
           ` LIMIT $${args.length + 1} OFFSET $${args.length + 2}`,
         [...args, q.pageSize, (q.page - 1) * q.pageSize],
       );
@@ -111,6 +120,8 @@ export class PostgresProductsRepository extends ProductsRepository {
     return { data: rows.map((r) => r.brand) };
   }
   async create(dto: CreateProductDto) {
+    const error = getSaleValidationError(dto);
+    if (error) throw new BadRequestException(error);
     const entries = Object.entries(dto).filter(([key, value]) => Object.hasOwn(fields, key) && value !== undefined);
     const {
       rows: [p],
@@ -124,11 +135,29 @@ export class PostgresProductsRepository extends ProductsRepository {
     const entries = Object.entries(dto).filter(([key, value]) => Object.hasOwn(fields, key) && value !== undefined);
     if (!entries.length)
       throw new BadRequestException("Нет полей для обновления");
-    const result = await this.db.query(
-      `UPDATE products SET ${entries.map(([k], i) => fields[k] + "=$" + (i + 1)).join(",")},updated_at=now() WHERE id=$${entries.length + 1}`,
-      [...entries.map(([, v]) => v), id],
-    );
-    if (!result.rowCount) throw new NotFoundException("Товар не найден");
+    // Validate the merged prices while holding the same row lock as the update.
+    // A price-only PATCH must also validate the sale already stored in the DB.
+    const c = await this.db.connect();
+    try {
+      await c.query('BEGIN');
+      const { rows: [current] } = await c.query(
+        'SELECT price,sale_price AS "salePrice" FROM products WHERE id=$1 FOR UPDATE', [id],
+      );
+      if (!current) throw new NotFoundException('Товар не найден');
+      const error = getSaleValidationError({
+        price: dto.price ?? current.price,
+        salePrice: dto.salePrice === undefined ? current.salePrice : dto.salePrice,
+      });
+      if (error) throw new BadRequestException(error);
+      await c.query(
+        `UPDATE products SET ${entries.map(([k], i) => fields[k] + "=$" + (i + 1)).join(",")},updated_at=now() WHERE id=$${entries.length + 1}`,
+        [...entries.map(([, v]) => v), id],
+      );
+      await c.query('COMMIT');
+    } catch (e) {
+      await c.query('ROLLBACK').catch(() => undefined);
+      throw e;
+    } finally { c.release(); }
     return this.one(id, true);
   }
   async addImages(id: number, prepare: (existingCount: number) => Promise<string[]>) {

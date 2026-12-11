@@ -1,5 +1,8 @@
 import { createContext, useContext, useState, useEffect, type ReactNode } from "react"
 import type { IProduct } from "@/types"
+import { useQuery } from '@tanstack/react-query'
+import { apiRequest } from '@/lib/catalogRepository'
+import { getFinalPrice } from '@/lib/productPricing'
 
 const STORAGE_KEY = "dejavue-cart-v2"
 
@@ -16,6 +19,9 @@ interface CartContextType {
   clearCart: () => void
   totalItems: number
   subtotal: number
+  pricingPending: boolean
+  pricingError: string | null
+  refreshPrices: () => void
 }
 
 const CartContext = createContext<CartContextType | undefined>(undefined)
@@ -34,6 +40,8 @@ function normalizePerfume(raw: Record<string, unknown>): IProduct | null {
     name: typeof raw.name === "string" ? raw.name : "",
     brand: typeof raw.brand === "string" ? raw.brand : "",
     price: typeof raw.price === "number" ? raw.price : 0,
+    salePrice: typeof raw.salePrice === 'number' ? raw.salePrice : null,
+    isNew: raw.isNew === true,
     images: images.length ? images : ["/placeholder.svg"],
     gender,
     volume: typeof raw.volume === "string" ? raw.volume : "",
@@ -67,6 +75,17 @@ function parseStoredCart(json: string): CartItem[] {
 export function CartProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<CartItem[]>([])
   const [mounted, setMounted] = useState(false)
+  const ids = items.map(item => item.perfume.id).sort((a, b) => a - b)
+  const prices = useQuery({
+    queryKey: ['products', 'cart', ids],
+    enabled: mounted && ids.length > 0,
+    queryFn: () => Promise.all(ids.map(id => apiRequest<IProduct>(`/products/${id}`))),
+    staleTime: 30_000,
+    refetchOnWindowFocus: true,
+    retry: 1,
+  })
+  const currentProducts = new Map(prices.data?.map(product => [product.id, product]))
+  const currentItems = items.map(item => ({ ...item, perfume: currentProducts.get(item.perfume.id) ?? item.perfume }))
 
   useEffect(() => {
     setMounted(true)
@@ -86,7 +105,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setItems((prev) => {
       const existing = prev.find((item) => item.perfume.id === perfume.id)
       if (existing) {
-        return prev.map((item) => (item.perfume.id === perfume.id ? { ...item, quantity: item.quantity + 1 } : item))
+        return prev.map((item) => (item.perfume.id === perfume.id ? { perfume, quantity: item.quantity + 1 } : item))
       }
       return [...prev, { perfume, quantity: 1 }]
     })
@@ -107,10 +126,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const clearCart = () => setItems([])
 
   const totalItems = items.reduce((sum, item) => sum + item.quantity, 0)
-  const subtotal = items.reduce((sum, item) => sum + item.perfume.price * item.quantity, 0)
+  const subtotal = currentItems.reduce((sum, item) => sum + getFinalPrice(item.perfume) * item.quantity, 0)
 
   return (
-    <CartContext.Provider value={{ items, addToCart, removeFromCart, updateQuantity, clearCart, totalItems, subtotal }}>
+    <CartContext.Provider value={{ items: currentItems, addToCart, removeFromCart, updateQuantity, clearCart, totalItems, subtotal,
+      pricingPending: ids.length > 0 && prices.isFetching,
+      pricingError: prices.error ? 'Не удалось уточнить цены или наличие. Обновите корзину перед покупкой.' : null,
+      refreshPrices: prices.refetch,
+    }}>
       {children}
     </CartContext.Provider>
   )

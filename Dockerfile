@@ -18,6 +18,7 @@ COPY backend/test backend/test
 # Only the explicit seed command uses storefront fixtures.
 COPY frontend/src/data frontend/src/data
 COPY frontend/src/types frontend/src/types
+COPY frontend/src/lib/productPricing.ts frontend/src/lib/productPricing.ts
 COPY frontend/public/parfume frontend/public/parfume
 RUN mkdir -p /app/backend/uploads && chown -R node:node /app/backend
 WORKDIR /app/backend

@@ -22,7 +22,7 @@ const advantages = [
 
 export function AdvantagesSection() {
   return (
-    <section className="border-y border-border bg-secondary/30 py-10 sm:py-12 lg:py-16">
+    <section className="storefront-advantages border-y border-border bg-secondary/30 py-10 sm:py-12 lg:py-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-2 gap-6 sm:gap-8 lg:grid-cols-3 justify-center">
           {advantages.map((advantage, index) => (
@@ -32,11 +32,10 @@ export function AdvantagesSection() {
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: index * 0.1 }}
-              className="group flex flex-col items-center text-center"
+              className="flex flex-col items-center text-center"
             >
               <motion.div
-                className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground sm:h-14 sm:w-14 lg:h-16 lg:w-16"
-                whileHover={{ scale: 1.05 }}
+                className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground sm:h-14 sm:w-14 lg:h-16 lg:w-16"
               >
                 <advantage.icon className="h-5 w-5 sm:h-6 sm:w-6 lg:h-7 lg:w-7" />
               </motion.div>

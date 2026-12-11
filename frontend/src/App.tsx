@@ -8,6 +8,7 @@ import CategoriesPage from "./pages/CategoriesPage";
 import CartPage from "./pages/CartPage";
 import { lazy, Suspense } from "react";
 const AdminPage = lazy(() => import("./pages/AdminPage"));
+const ProductPage = lazy(() => import("./pages/ProductPage"));
 
 function App() {
   return (
@@ -19,6 +20,14 @@ function App() {
             <Route path="/" element={<HomePage />} />
             <Route path="/categories" element={<CategoriesPage />} />
             <Route path="/cart" element={<CartPage />} />
+            <Route
+              path="/product/:id"
+              element={
+                <Suspense fallback={<p>Загрузка…</p>}>
+                  <ProductPage />
+                </Suspense>
+              }
+            />
             <Route
               path="/admin"
               element={

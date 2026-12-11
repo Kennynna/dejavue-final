@@ -15,6 +15,9 @@ export interface CatalogQuery {
   brands?: string[];
   volume?: string;
   sortBy?: string;
+  sale?: boolean;
+  new?: boolean;
+  search?: string;
 }
 export const API_ORIGIN = (import.meta.env.VITE_API_ORIGIN ?? "").replace(
   /\/$/,
@@ -41,6 +44,7 @@ export function getProductsPage(
   page: number,
   pageSize: number,
   query: CatalogQuery = {},
+  signal?: AbortSignal,
 ): Promise<ProductsPageResponse> {
   const params = new URLSearchParams({
     page: String(page),
@@ -50,7 +54,10 @@ export function getProductsPage(
   query.brands?.forEach((v) => params.append("brands", v));
   if (query.volume) params.set("volume", query.volume);
   if (query.sortBy) params.set("sortBy", query.sortBy);
-  return apiRequest("/products?" + params);
+  if (query.sale !== undefined) params.set('sale', String(query.sale));
+  if (query.new !== undefined) params.set('new', String(query.new));
+  if (query.search) params.set('search', query.search);
+  return apiRequest("/products?" + params, { signal });
 }
 export async function getAllProducts(): Promise<IProduct[]> {
   const result: IProduct[] = [];

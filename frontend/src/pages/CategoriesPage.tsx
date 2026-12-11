@@ -1,71 +1,77 @@
-import { useState, useEffect, useRef, useCallback } from "react"
+import { useState } from "react"
 import { motion } from "framer-motion"
 import { FiltersSidebar } from "../components/filters-sidebar"
 import { Button } from "../components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select"
-import { SlidersHorizontal } from "lucide-react"
-import { Sheet, SheetContent, SheetTrigger } from "../components/ui/sheet"
+import { SlidersHorizontal, X } from "lucide-react"
+import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from "../components/ui/sheet"
 import { VirtualProductGrid } from "@/components/virtual-product-grid"
+import { useSearchParams } from 'react-router-dom'
+import { Input } from '@/components/ui/input'
+import { volumeFilters } from '@/lib/data'
 
 type SortOption = "default" | "price-asc" | "price-desc" | "rating" | "name"
 
 export default function CategoriesPage() {
-  const [selectedGenders, setSelectedGenders] = useState<string[]>([])
-  const [selectedBrands, setSelectedBrands] = useState<string[]>([])
-  const [selectedVolume, setSelectedVolume] = useState<string>("all")
-  const [sortBy, setSortBy] = useState<SortOption>("default")
+  const [params, setParams] = useSearchParams()
+  const selectedGenders = params.getAll('genders').filter(g => ['male', 'female', 'unisex'].includes(g))
+  const selectedBrands = params.getAll('brands')
+  const selectedVolume = ['30', '50', '75', '100+'].includes(params.get('volume') ?? '') ? params.get('volume')! : 'all'
+  const sortBy = ['price-asc', 'price-desc', 'rating', 'name'].includes(params.get('sortBy') ?? '') ? params.get('sortBy') as SortOption : 'default'
+  const sale = params.get('sale') === 'true'
+  const isNew = params.get('new') === 'true'
+  const search = (params.get('search') ?? '').slice(0, 255)
+  const setFilter = (key: string, value: string | string[], replace = false) => {
+    setParams(previous => {
+      const next = new URLSearchParams(previous)
+      next.delete(key)
+      next.delete('page')
+      for (const item of Array.isArray(value) ? value : [value]) if (item) next.append(key, item)
+      return next
+    }, { replace })
+  }
+  const setSelectedGenders = (value: string[]) => setFilter('genders', value)
+  const setSelectedBrands = (value: string[]) => setFilter('brands', value)
+  const setSelectedVolume = (value: string) => setFilter('volume', value === 'all' ? '' : value)
+  const setSale = (value: boolean) => setFilter('sale', value ? 'true' : '')
+  const setIsNew = (value: boolean) => setFilter('new', value ? 'true' : '')
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
-  const gridRef = useRef<HTMLDivElement>(null)
-  const isFirstRender = useRef(true)
-
-  // Плавный скролл к сетке товаров при изменении фильтров
-  const scrollToGrid = useCallback(() => {
-    if (gridRef.current) {
-      const offset = gridRef.current.offsetTop - 100
-      window.scrollTo({
-        top: offset,
-        behavior: 'smooth'
-      })
-    }
-  }, [])
-
-  // Следим за изменениями фильтров (кроме первого рендера)
-  useEffect(() => {
-    if (isFirstRender.current) {
-      isFirstRender.current = false
-      return
-    }
-    scrollToGrid()
-  }, [selectedGenders, selectedBrands, selectedVolume, sortBy, scrollToGrid])
 
   const activeFiltersCount =
-    selectedGenders.length + selectedBrands.length + (selectedVolume !== "all" ? 1 : 0)
+    selectedGenders.length + selectedBrands.length + (selectedVolume !== "all" ? 1 : 0) + Number(sale) + Number(isNew) + Number(!!search)
 
   const clearFilters = () => {
-    setSelectedGenders([])
-    setSelectedBrands([])
-    setSelectedVolume("all")
+    setParams({})
   }
+  const genderLabels: Record<string, string> = { male: 'Мужской', female: 'Женский', unisex: 'Унисекс' }
+  const selectedFilters = [
+    ...selectedGenders.map(value => ({ id: `gender-${value}`, label: genderLabels[value], remove: () => setSelectedGenders(selectedGenders.filter(item => item !== value)) })),
+    ...selectedBrands.map(value => ({ id: `brand-${value}`, label: value.toUpperCase(), remove: () => setSelectedBrands(selectedBrands.filter(item => item !== value)) })),
+    ...(selectedVolume !== 'all' ? [{ id: 'volume', label: volumeFilters.find(item => item.value === selectedVolume)?.label ?? selectedVolume, remove: () => setSelectedVolume('all') }] : []),
+    ...(sale ? [{ id: 'sale', label: 'Акция', remove: () => setSale(false) }] : []),
+    ...(isNew ? [{ id: 'new', label: 'Новое поступление', remove: () => setIsNew(false) }] : []),
+    ...(search ? [{ id: 'search', label: `Поиск: ${search}`, remove: () => setFilter('search', '') }] : []),
+  ]
 
   return (
-    <div className="min-h-screen bg-background">
-      <motion.div
+    <div className="catalog-page min-h-screen">
+      <motion.header
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="border-b border-border bg-secondary/30 py-8 sm:py-10 lg:py-12"
+        className="catalog-masthead"
       >
         <div className="mx-auto max-w-7xl px-4 text-center sm:px-6 lg:px-8">
-          <span className="text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground sm:text-sm sm:tracking-[0.3em]">
-            Наша коллекция
-          </span>
-          <h1 className="mt-3 text-3xl font-light tracking-tight text-foreground sm:mt-4 sm:text-4xl md:text-5xl">
-            Все <span className="font-semibold text-primary">ароматы</span>
-          </h1>
-          <p className="mx-auto mt-3 max-w-xl px-4 text-sm text-muted-foreground sm:mt-4 sm:px-0 sm:text-base">
+          <p className="collection-eyebrow"><span aria-hidden="true" />Наша коллекция<span aria-hidden="true" /></p>
+          <div className="collection-title-shadow">
+            <div className="collection-title-frame">
+              <h1 className="collection-title"><span>Все ароматы</span></h1>
+            </div>
+          </div>
+          <p className="collection-description mx-auto mt-5 max-w-xl px-4 text-sm sm:px-0 sm:text-base">
             Исследуйте полную коллекцию оригинальных духов от лучших парфюмерных домов мира
           </p>
         </div>
-      </motion.div>
+      </motion.header>
 
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         <div className="flex gap-6 lg:gap-8">
@@ -76,7 +82,7 @@ export default function CategoriesPage() {
             transition={{ delay: 0.2 }}
             className="hidden w-64 shrink-0 lg:block"
           >
-            <div className="sticky top-24">
+            <div className="catalog-sidebar">
               <FiltersSidebar
                 selectedGenders={selectedGenders}
                 setSelectedGenders={setSelectedGenders}
@@ -84,28 +90,28 @@ export default function CategoriesPage() {
                 setSelectedBrands={setSelectedBrands}
                 selectedVolume={selectedVolume}
                 setSelectedVolume={setSelectedVolume}
+                sale={sale} setSale={setSale} isNew={isNew} setIsNew={setIsNew}
               />
-              {activeFiltersCount > 0 && (
                 <Button
                   variant="outline"
                   size="sm"
-                  className="mt-4 w-full"
+                  className="catalog-reset mt-4 w-full"
+                  disabled={activeFiltersCount === 0}
                   onClick={clearFilters}
                 >
-                  Сбросить фильтры ({activeFiltersCount})
+                  Сбросить фильтры{activeFiltersCount ? ` (${activeFiltersCount})` : ''}
                 </Button>
-              )}
             </div>
           </motion.aside>
 
           {/* Main Content */}
-          <div className="flex-1">
+          <div className="min-w-0 flex-1">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 sm:mb-6 sm:gap-4">
               <div className="flex items-center gap-3 sm:gap-4">
                 {/* Mobile Filters */}
                 <Sheet open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
                   <SheetTrigger asChild>
-                    <Button variant="outline" className="h-10 bg-transparent lg:hidden">
+                    <Button aria-label="Открыть фильтры" variant="outline" className="h-10 bg-transparent lg:hidden">
                       <SlidersHorizontal className="mr-2 h-4 w-4" />
                       <span className="hidden xs:inline">Фильтры</span>
                       {activeFiltersCount > 0 && (
@@ -116,6 +122,8 @@ export default function CategoriesPage() {
                     </Button>
                   </SheetTrigger>
                   <SheetContent side="left" className="w-[85vw] max-w-sm overflow-y-auto p-4 sm:w-80 sm:p-6">
+                    <SheetTitle className="sr-only">Фильтры каталога</SheetTitle>
+                    <SheetDescription className="sr-only">Выберите коллекцию, пол, бренд и объём аромата.</SheetDescription>
                     <FiltersSidebar
                       selectedGenders={selectedGenders}
                       setSelectedGenders={setSelectedGenders}
@@ -123,6 +131,7 @@ export default function CategoriesPage() {
                       setSelectedBrands={setSelectedBrands}
                       selectedVolume={selectedVolume}
                       setSelectedVolume={setSelectedVolume}
+                      sale={sale} setSale={setSale} isNew={isNew} setIsNew={setIsNew}
                       isMobile
                     />
                     {activeFiltersCount > 0 && (
@@ -144,8 +153,8 @@ export default function CategoriesPage() {
 
               <div className="flex items-center gap-2 sm:gap-4">
 
-                <Select value={sortBy} onValueChange={(v) => setSortBy(v as SortOption)}>
-                  <SelectTrigger className="h-10 w-32 text-xs sm:w-48 sm:text-sm">
+                <Select value={sortBy} onValueChange={v => setFilter('sortBy', v === 'default' ? '' : v)}>
+                  <SelectTrigger aria-label="Сортировка ароматов" className="catalog-sort h-10 w-32 text-xs sm:w-48 sm:text-sm">
                     <SelectValue placeholder="Сортировка" />
                   </SelectTrigger>
                   <SelectContent>
@@ -159,13 +168,20 @@ export default function CategoriesPage() {
               </div>
             </div>
 
-            {/* Виртуализированная сетка с infinite scroll */}
-            <div ref={gridRef}>
+            <Input aria-label="Поиск ароматов" placeholder="Поиск по названию или бренду" maxLength={255} className="catalog-search mb-5" value={search} onChange={event => setFilter('search', event.target.value, true)} />
+            <div className="catalog-active-filters" aria-label="Выбранные фильтры">
+              {selectedFilters.length ? selectedFilters.map(filter => <button key={filter.id} type="button" className="catalog-filter-chip" onClick={filter.remove} aria-label={`Снять фильтр: ${filter.label}`}><span>{filter.label}</span><X aria-hidden="true" className="h-3 w-3" /></button>) : <span className="catalog-active-filters__empty">Вся коллекция · без ограничений</span>}
+            </div>
+            {/* The query changes without remounting the grid or scrolling the page. */}
+            <div>
               <VirtualProductGrid
                 filters={{
                   genders: selectedGenders,
                   brands: selectedBrands,
                   volume: selectedVolume,
+                  sale: sale || undefined,
+                  new: isNew || undefined,
+                  search,
                 }}
                 sortBy={sortBy}
               />

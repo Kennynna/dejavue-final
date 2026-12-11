@@ -36,6 +36,9 @@ export class ProductsController {
       Object.assign(new QueryProductsDto(), { featured: true, pageSize: 6 }),
     );
   }
+  @Get('sale') sale() {
+    return this.products.saleSelection();
+  }
   @Get(":id") one(@Param("id", ParseIdPipe) id: number) {
     return this.products.one(id);
   }

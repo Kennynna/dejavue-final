@@ -1,4 +1,4 @@
-import { useInfiniteQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery } from "@tanstack/react-query";
 import { getProductsPage, type CatalogQuery } from "@/lib/catalogRepository";
 import type { IProduct } from "@/types";
 
@@ -24,8 +24,9 @@ async function fetchProducts(
   page: number,
   pageSize: number,
   query: CatalogQuery,
+  signal?: AbortSignal,
 ): Promise<ProductsApiResponse> {
-  return getProductsPage(page, pageSize, query);
+  return getProductsPage(page, pageSize, query, signal);
 }
 
 export const infiniteProductsKeys = {
@@ -40,10 +41,12 @@ export function useInfiniteProducts(
 ) {
   return useInfiniteQuery({
     queryKey: [...infiniteProductsKeys.list(pageSize), query],
-    queryFn: async ({ pageParam = 1 }) => {
-      return fetchProducts(pageParam, pageSize, query);
+    queryFn: async ({ pageParam = 1, signal }) => {
+      return fetchProducts(pageParam, pageSize, query, signal);
     },
     initialPageParam: 1,
+    // Keep the measured layout until the next complete filtered response arrives.
+    placeholderData: keepPreviousData,
     getNextPageParam: (lastPage) => {
       const { page, pageCount } = lastPage.meta.pagination;
       return page < pageCount ? page + 1 : undefined;

@@ -1,9 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { apiRequest } from "@/lib/catalogRepository";
-import { Checkbox } from "./ui/checkbox";
-import { Label } from "./ui/label";
-import { RadioGroup, RadioGroupItem } from "./ui/radio-group";
-import { volumeFilters } from "../lib/data";
+import { useId, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { apiRequest } from '@/lib/catalogRepository';
+import { Checkbox } from './ui/checkbox';
+import { Label } from './ui/label';
+import { RadioGroup, RadioGroupItem } from './ui/radio-group';
+import { volumeFilters } from '../lib/data';
 
 interface FiltersSidebarProps {
   selectedGenders: string[];
@@ -12,134 +13,68 @@ interface FiltersSidebarProps {
   setSelectedBrands: (brands: string[]) => void;
   selectedVolume: string;
   setSelectedVolume: (volume: string) => void;
+  sale: boolean;
+  setSale: (value: boolean) => void;
+  isNew: boolean;
+  setIsNew: (value: boolean) => void;
   isMobile?: boolean;
 }
 
-const genderLabels: Record<string, string> = {
-  male: "Мужской",
-  female: "Женский",
-  unisex: "Унисекс",
-};
+const genderLabels: Record<string, string> = { male: 'Мужской', female: 'Женский', unisex: 'Унисекс' };
+
+function FilterGroup({ title, count = 0, children }: { title: string; count?: number; children: ReactNode }) {
+  const headingId = useId();
+  return <section className="filter-group" aria-labelledby={headingId}>
+    <h3 id={headingId} className="filter-group__title">{title}<span className="filter-group__count" aria-label={count ? `Выбрано: ${count}` : undefined}>{count || ''}</span></h3>
+    {children}
+  </section>;
+}
+
+function FilterCheckbox({ id, label, checked, onChange }: { id: string; label: string; checked: boolean; onChange: () => void }) {
+  return <div className="filter-option" data-selected={checked || undefined}>
+    <Checkbox id={id} checked={checked} onCheckedChange={onChange} />
+    <Label htmlFor={id}>{label}</Label>
+  </div>;
+}
 
 export function FiltersSidebar({
-  selectedGenders,
-  setSelectedGenders,
-  selectedBrands,
-  setSelectedBrands,
-  selectedVolume,
-  setSelectedVolume,
-  isMobile,
+  selectedGenders, setSelectedGenders, selectedBrands, setSelectedBrands,
+  selectedVolume, setSelectedVolume, sale, setSale, isNew, setIsNew, isMobile,
 }: FiltersSidebarProps) {
-  const { data: brands = [] } = useQuery({
-    queryKey: ["brands"],
-    queryFn: async () =>
-      (await apiRequest<{ data: string[] }>("/products/brands")).data,
+  const id = useId();
+  const brandsQuery = useQuery({
+    queryKey: ['brands'],
+    queryFn: async () => (await apiRequest<{ data: string[] }>('/products/brands')).data,
+    staleTime: 60_000,
   });
-  const genders = ["male", "female", "unisex"];
+  const brands = brandsQuery.data ?? [];
+  const toggleGender = (gender: string) => setSelectedGenders(selectedGenders.includes(gender)
+    ? selectedGenders.filter(value => value !== gender) : [...selectedGenders, gender]);
+  const toggleBrand = (brand: string) => setSelectedBrands(selectedBrands.includes(brand)
+    ? selectedBrands.filter(value => value !== brand) : [...selectedBrands, brand]);
 
-  const toggleGender = (gender: string) => {
-    setSelectedGenders(
-      selectedGenders.includes(gender)
-        ? selectedGenders.filter((g) => g !== gender)
-        : [...selectedGenders, gender],
-    );
-  };
-
-  const toggleBrand = (brand: string) => {
-    setSelectedBrands(
-      selectedBrands.includes(brand)
-        ? selectedBrands.filter((b) => b !== brand)
-        : [...selectedBrands, brand],
-    );
-  };
-
-  return (
-    <div className="flex h-full flex-col space-y-5 sm:space-y-6">
-      {isMobile && (
-        <div className="flex items-center justify-between border-b border-border pb-4">
-          <h2 className="text-lg font-semibold">Фильтры</h2>
-        </div>
-      )}
-
-      <div className="flex-1 space-y-5 overflow-y-auto scroll-smooth-touch sm:space-y-6">
-        {/* Gender */}
-        <div>
-          <h3 className="mb-3 text-sm font-semibold uppercase tracking-widest text-foreground sm:mb-4">
-            Пол
-          </h3>
-          <div className="space-y-2 sm:space-y-3">
-            {genders.map((gender) => (
-              <div key={gender} className="flex items-center gap-3">
-                <Checkbox
-                  id={`gender-${gender}`}
-                  checked={selectedGenders.includes(gender)}
-                  onCheckedChange={() => toggleGender(gender)}
-                  className="h-5 w-5"
-                />
-                <Label
-                  htmlFor={`gender-${gender}`}
-                  className="cursor-pointer py-1 text-sm text-foreground/80 sm:text-base"
-                >
-                  {genderLabels[gender]}
-                </Label>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Brands */}
-        <div>
-          <h3 className="mb-3 text-sm font-semibold uppercase tracking-widest text-foreground sm:mb-4">
-            Бренды
-          </h3>
-          <div className="max-h-40 space-y-2 overflow-y-auto pr-2 scrollbar-hide sm:max-h-48 sm:space-y-3">
-            {brands.map((brand) => (
-              <div key={brand} className="flex items-center gap-3">
-                <Checkbox
-                  id={`brand-${brand}`}
-                  checked={selectedBrands.includes(brand)}
-                  onCheckedChange={() => toggleBrand(brand)}
-                  className="h-5 w-5"
-                />
-                <Label
-                  htmlFor={`brand-${brand}`}
-                  className="cursor-pointer py-1 text-sm text-foreground/80 sm:text-base"
-                >
-                  {brand.toUpperCase()}
-                </Label>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Volume */}
-        <div>
-          <h3 className="mb-3 text-sm font-semibold uppercase tracking-widest text-foreground sm:mb-4">
-            Объём
-          </h3>
-          <RadioGroup
-            value={selectedVolume}
-            onValueChange={setSelectedVolume}
-            className="space-y-2 sm:space-y-3"
-          >
-            {volumeFilters.map((volume) => (
-              <div key={volume.value} className="flex items-center gap-3">
-                <RadioGroupItem
-                  id={`volume-${volume.value}`}
-                  value={volume.value}
-                  className="h-5 w-5"
-                />
-                <Label
-                  htmlFor={`volume-${volume.value}`}
-                  className="cursor-pointer py-1 text-sm text-foreground/80 sm:text-base"
-                >
-                  {volume.label}
-                </Label>
-              </div>
-            ))}
-          </RadioGroup>
-        </div>
+  return <div className="catalog-filters">
+    <div className="catalog-filters__heading"><p>Подобрать аромат</p><h2>{isMobile ? 'Фильтры' : 'Ваша коллекция'}</h2></div>
+    <FilterGroup title="Коллекция" count={Number(sale) + Number(isNew)}>
+      <FilterCheckbox id={`${id}-sale`} label="Акция" checked={sale} onChange={() => setSale(!sale)} />
+      <FilterCheckbox id={`${id}-new`} label="Новое поступление" checked={isNew} onChange={() => setIsNew(!isNew)} />
+    </FilterGroup>
+    <FilterGroup title="Пол" count={selectedGenders.length}>
+      {Object.entries(genderLabels).map(([gender, label]) => <FilterCheckbox key={gender} id={`${id}-gender-${gender}`} label={label} checked={selectedGenders.includes(gender)} onChange={() => toggleGender(gender)} />)}
+    </FilterGroup>
+    <FilterGroup title="Бренд" count={selectedBrands.length}>
+      <div className="filter-options--brands">
+        {brandsQuery.isPending ? <p className="filter-note" role="status">Загрузка брендов…</p> : brandsQuery.isError ? <p className="filter-note" role="alert">Не удалось загрузить бренды. <button type="button" className="underline" onClick={() => void brandsQuery.refetch()}>Повторить</button></p>
+          : brands.map(brand => <FilterCheckbox key={brand} id={`${id}-brand-${brand}`} label={brand.toUpperCase()} checked={selectedBrands.includes(brand)} onChange={() => toggleBrand(brand)} />)}
       </div>
-    </div>
-  );
+    </FilterGroup>
+    <FilterGroup title="Объём" count={Number(selectedVolume !== 'all')}>
+      <RadioGroup value={selectedVolume} onValueChange={setSelectedVolume} className="filter-radio-group">
+        {volumeFilters.map(volume => <div key={volume.value} className="filter-option" data-selected={selectedVolume === volume.value || undefined}>
+          <RadioGroupItem id={`${id}-volume-${volume.value}`} value={volume.value} />
+          <Label htmlFor={`${id}-volume-${volume.value}`}>{volume.label}</Label>
+        </div>)}
+      </RadioGroup>
+    </FilterGroup>
+  </div>;
 }

@@ -3,6 +3,8 @@ export type IProduct = {
   name: string
   brand: string
   price: number
+  salePrice: number | null
+  isNew: boolean
   images: string[]
   gender: string
   volume: string

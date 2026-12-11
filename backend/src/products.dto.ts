@@ -27,6 +27,12 @@ export class CreateProductDto {
   @MaxLength(255)
   brand!: string;
   @IsInt() @Min(0) @Max(2147483647) price!: number;
+  @ValidateIf((_object, value) => value !== undefined && value !== null)
+  @IsInt() @Min(1) @Max(2147483647)
+  salePrice?: number | null;
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  isNew?: boolean;
   @IsInt() @Min(1) @Max(100000) volumeMl!: number;
   @IsIn(["male", "female", "unisex"]) gender!: string;
   @ValidateIf((_object, value) => value !== undefined)
@@ -83,6 +89,19 @@ export class QueryProductsDto {
   @ValidateIf((_object, value) => value !== undefined)
   @IsIn(["default", "price-asc", "price-desc", "rating", "name"])
   sortBy?: string;
+  @ValidateIf((_object, value) => value !== undefined)
+  @Transform(({ value }) => value === 'true' ? true : value === 'false' ? false : value)
+  @IsBoolean()
+  sale?: boolean;
+  @ValidateIf((_object, value) => value !== undefined)
+  @Transform(({ value }) => value === 'true' ? true : value === 'false' ? false : value)
+  @IsBoolean()
+  new?: boolean;
+  @ValidateIf((_object, value) => value !== undefined)
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+  @IsString()
+  @MaxLength(255)
+  search?: string;
   @ValidateIf((_object, value) => value !== undefined)
   @Transform(({ value }) =>
     value === "true" ? true : value === "false" ? false : value,

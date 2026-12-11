@@ -17,6 +17,7 @@
     "db:migrate": "npm run db:migrate -w @dejavue/backend",
     "db:seed": "npm run db:seed -w @dejavue/backend",
     "db:set-admin": "npm run db:set-admin -w @dejavue/backend",
-    "test:backend": "npm test -w @dejavue/backend"
+    "test:backend": "npm test -w @dejavue/backend",
+    "test:integration": "npm run test:integration -w @dejavue/backend"
   }
 }

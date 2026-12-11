@@ -2,7 +2,7 @@ import "dotenv/config";
 import { Pool } from "pg";
 import { PRODUCTS } from "../../frontend/src/data/products";
 import { mkdir, copyFile } from "node:fs/promises";
-import { basename } from "node:path";
+import { basename, join } from "node:path";
 
 async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -15,7 +15,8 @@ async function main() {
       await c.query("ROLLBACK");
       return;
     }
-    await mkdir("uploads/products", { recursive: true });
+    const imagesDirectory = join(process.env.UPLOADS_DIR ?? 'uploads', 'products');
+    await mkdir(imagesDirectory, { recursive: true });
     const used = new Set<number>();
     let next = Math.max(...PRODUCTS.map((p) => p.id)) + 1;
     for (const p of PRODUCTS) {
@@ -44,7 +45,7 @@ async function main() {
         const file = basename(image);
         await copyFile(
           `../frontend/public/parfume/${file}`,
-          `uploads/products/${file}`,
+          join(imagesDirectory, file),
         );
         await c.query(
           "INSERT INTO product_images(product_id,storage_path,sort_order) VALUES($1,$2,$3)",

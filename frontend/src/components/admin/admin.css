@@ -1,0 +1,39 @@
+.admin-workspace {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 14px;
+  background: var(--background);
+  color: var(--foreground);
+}
+.admin-workspace .font-serif,
+.admin-heading { font-family: "Cormorant Garamond", Georgia, serif; }
+.admin-heading { font-weight: 500; line-height: 1.12; }
+.admin-eyebrow {
+  font-size: 9px;
+  line-height: 1.6;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+.admin-panel {
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: 0 3px 18px color-mix(in oklch, var(--primary) 2%, transparent);
+}
+.admin-field { display: flex; flex-direction: column; gap: 8px; font-size: 12px; font-weight: 500; }
+.admin-select {
+  width: 100%; min-height: 40px; padding: 8px 12px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--card); color: var(--foreground);
+  font-family: inherit; font-size: 12px; font-weight: 400;
+}
+.admin-select.w-auto { width: auto; max-width: 100%; }
+.admin-select:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.admin-workspace button:not(:disabled) { cursor: pointer; }
+.admin-workspace button:focus-visible, .admin-workspace a:focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+.admin-orbit::before, .admin-orbit::after {
+  content: ""; position: absolute;
+  border: 1px solid color-mix(in oklch, var(--accent) 18%, transparent);
+  border-radius: 50%; inset: 65px;
+}
+.admin-orbit::after { inset: 130px; }
