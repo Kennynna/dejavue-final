@@ -21,6 +21,11 @@ build/
 
 # Environment variables
 .env
+**/.env
+**/.env.*
+!**/.env.example
+**/.npmrc
+backups/
 .env.development
 .env.development.local
 .env.test.local

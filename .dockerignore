@@ -1,0 +1,17 @@
+.git
+.agents
+.codex
+**/node_modules
+**/dist
+**/coverage
+**/.env
+**/.env.*
+**/.npmrc
+**/*.pem
+**/*.key
+**/*.log
+**/.vscode
+**/.idea
+backend/uploads
+backups
+tmp

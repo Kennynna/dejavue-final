@@ -1,0 +1,17 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: dejavue
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-development-only}
+      POSTGRES_DB: dejavue
+    ports:
+      - "127.0.0.1:5437:5432"
+    volumes:
+      - dejavue_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dejavue -d dejavue"]
+      interval: 5s
+      retries: 10
+volumes:
+  dejavue_pg:

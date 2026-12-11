@@ -1,0 +1,59 @@
+name: dejavue
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: dejavue
+      # Development only. Existing initialized volumes keep their current password.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-development-only}
+      POSTGRES_DB: dejavue
+    ports:
+      - "127.0.0.1:5437:5432"
+    volumes:
+      - dejavue_pg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dejavue -d dejavue"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+  migrate:
+    build:
+      context: .
+      target: tools
+    environment:
+      DATABASE_URL: postgresql://dejavue:${POSTGRES_PASSWORD:-local-development-only}@db:5432/dejavue
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["npm", "run", "db:migrate"]
+  backend:
+    build:
+      context: .
+      target: dev
+    init: true
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://dejavue:${POSTGRES_PASSWORD:-local-development-only}@db:5432/dejavue
+      # Development only; override via shell or root .env.
+      JWT_SECRET: ${JWT_SECRET:-local-development-secret-at-least-32-characters}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
+      PORT: 4070
+    ports:
+      - "127.0.0.1:4070:4070"
+    volumes:
+      - ./backend/src:/app/backend/src:ro
+      - ./backend/uploads:/app/backend/uploads
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4070/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 6s
+      start_period: 20s
+      retries: 5
+    restart: unless-stopped
+volumes:
+  # Same project name and volume key as the existing local stack.
+  dejavue_pg:

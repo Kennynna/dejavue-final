@@ -1,3 +1,4 @@
+import { imageSrc } from '@/lib/catalogRepository'
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link } from "react-router-dom";
@@ -96,8 +97,7 @@ export default function CartPage() {
                         <div className="relative h-24 w-20 shrink-0 overflow-hidden rounded-md bg-secondary/30 sm:h-32 sm:w-24">
                           <img
                             src={
-                              `/parfume${item.perfume.images[0]}` ||
-                              "/placeholder.svg"
+                              imageSrc(item.perfume.images[0])
                             }
                             alt={item.perfume.name}
                             className="h-full w-full object-cover"

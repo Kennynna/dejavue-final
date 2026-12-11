@@ -1,24 +1,27 @@
-import { motion } from "framer-motion"
-import { ProductCard } from "./product-card"
-import { useProducts } from "@/hooks/useProducts.tsx"
-import { useMemo } from "react"
-import type { IProduct } from "@/types"
+import { motion } from "framer-motion";
+import { ProductCard } from "./product-card";
+import { useQuery } from "@tanstack/react-query";
+import { apiRequest, type ProductsPageResponse } from "@/lib/catalogRepository";
+import type { IProduct } from "@/types";
 
 export function FeaturedProducts() {
-  const { data, isLoading } = useProducts()
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["products", "featured"],
+    queryFn: () => apiRequest<ProductsPageResponse>("/products/featured"),
+    staleTime: 60_000,
+  });
+  const featured: IProduct[] = data?.data ?? [];
 
-  const featured: IProduct[] = useMemo(() => {
-    return data?.filter((p) => p.featured).slice(0, 6) ?? []
-  }, [data])
-
-  if (isLoading) {
+  if (isLoading || error) {
     return (
       <section className="bg-background py-12 sm:py-16 lg:py-20">
         <div className="mx-auto max-w-7xl px-4 text-center text-muted-foreground sm:px-6 lg:px-8">
-          Загрузка коллекции…
+          {error
+            ? "Не удалось загрузить коллекцию. Попробуйте обновить страницу."
+            : "Загрузка коллекции…"}
         </div>
       </section>
-    )
+    );
   }
 
   return (
@@ -35,7 +38,8 @@ export function FeaturedProducts() {
             Избранная коллекция
           </span>
           <h2 className="mt-3 text-3xl font-light tracking-tight text-foreground sm:mt-4 sm:text-4xl md:text-5xl">
-            Популярные <span className="font-semibold text-primary">ароматы</span>
+            Популярные{" "}
+            <span className="font-semibold text-primary">ароматы</span>
           </h2>
           <p className="mx-auto mt-3 max-w-2xl px-4 text-sm text-muted-foreground sm:mt-4 sm:px-0 sm:text-base">
             Наши самые любимые духи, тщательно отобранные для истинных ценителей
@@ -58,5 +62,5 @@ export function FeaturedProducts() {
         </div>
       </div>
     </section>
-  )
+  );
 }

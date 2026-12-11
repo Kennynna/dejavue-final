@@ -1,3 +1,4 @@
+import { imageSrc } from '@/lib/catalogRepository'
 import { useState, useEffect } from "react"
 import { motion } from "framer-motion"
 import { Button } from "./ui/button"
@@ -31,7 +32,7 @@ export function ProductCard({ perfume }: ProductCardProps) {
         <CardContent className="p-0" >
           <div className="relative aspect-[3/4] overflow-hidden bg-secondary/30">
             <img
-              src={`/parfume${perfume.images[0]}` || "/placeholder.svg"}
+              src={imageSrc(perfume.images[0])}
               alt={perfume.name}
               className="h-full w-full object-cover"
             />

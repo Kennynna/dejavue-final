@@ -42,6 +42,7 @@ export default defineConfig({
       },
     }),
   ],
+  server: { proxy: { '/api': 'http://localhost:4070', '/uploads': 'http://localhost:4070' } },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),

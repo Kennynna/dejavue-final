@@ -5,7 +5,7 @@
 ```
 dejavue/
 ├── frontend/   # React + Vite (витрина)
-├── backend/    # NestJS API (в разработке)
+├── backend/    # NestJS API + PostgreSQL
 └── docs/       # Спецификации
 ```
 
@@ -31,7 +31,7 @@ npm run dev
 ## Workspaces
 
 - `@dejavue/frontend` — React 19, Vite, Tailwind, PWA
-- `@dejavue/backend` — NestJS (пока пустой, см. `docs/product-api-spec.md`)
+- `@dejavue/backend` — NestJS + PostgreSQL, JWT, каталог и фотографии
 
 ## Ветки
 
@@ -50,3 +50,7 @@ git checkout fullstack         # фулстэк-разработка
 ## Деплой (Vercel)
 
 В настройках проекта указать **Root Directory: `frontend`**.
+
+## Бэкенд и база данных
+
+Реализованы API каталога и админка `/admin`. Настройка, запуск, API и план AI-консультанта: [backend/README.md](backend/README.md). После настройки базы запустите `npm run dev:backend` и `npm run dev` в разных терминалах.

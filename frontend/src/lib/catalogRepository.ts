@@ -1,37 +1,63 @@
-import { PRODUCTS } from "@/data/products"
-import type { IProduct } from "@/types"
-
+import type { IProduct } from "@/types";
 export interface ProductsPageResponse {
-  data: IProduct[]
+  data: IProduct[];
   meta: {
     pagination: {
-      page: number
-      pageSize: number
-      pageCount: number
-      total: number
-    }
-  }
+      page: number;
+      pageSize: number;
+      pageCount: number;
+      total: number;
+    };
+  };
 }
-
-export function getAllProducts(): IProduct[] {
-  return PRODUCTS
+export interface CatalogQuery {
+  genders?: string[];
+  brands?: string[];
+  volume?: string;
+  sortBy?: string;
 }
-
-export function getProductsPage(page: number, pageSize: number): ProductsPageResponse {
-  const total = PRODUCTS.length
-  const pageCount = Math.max(1, Math.ceil(total / pageSize))
-  const safePage = Math.min(Math.max(1, page), pageCount)
-  const start = (safePage - 1) * pageSize
-  const data = PRODUCTS.slice(start, start + pageSize)
-  return {
-    data,
-    meta: {
-      pagination: {
-        page: safePage,
-        pageSize,
-        pageCount,
-        total,
-      },
-    },
+export const API_ORIGIN = (import.meta.env.VITE_API_ORIGIN ?? "").replace(
+  /\/$/,
+  "",
+);
+export async function apiRequest<T>(
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
+  const response = await fetch(API_ORIGIN + "/api" + path, init);
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(body?.message ?? "Не удалось загрузить данные");
   }
+  return response.json();
+}
+export const imageSrc = (url?: string) => {
+  if (!url) return "/placeholder.svg";
+  // Preserve photos in carts saved before the API migration.
+  if (/^\/\d+\.(jpe?g|webp|png)$/i.test(url)) return "/parfume" + url;
+  return /^https?:\/\//.test(url) ? url : API_ORIGIN + url;
+};
+export function getProductsPage(
+  page: number,
+  pageSize: number,
+  query: CatalogQuery = {},
+): Promise<ProductsPageResponse> {
+  const params = new URLSearchParams({
+    page: String(page),
+    pageSize: String(pageSize),
+  });
+  query.genders?.forEach((v) => params.append("genders", v));
+  query.brands?.forEach((v) => params.append("brands", v));
+  if (query.volume) params.set("volume", query.volume);
+  if (query.sortBy) params.set("sortBy", query.sortBy);
+  return apiRequest("/products?" + params);
+}
+export async function getAllProducts(): Promise<IProduct[]> {
+  const result: IProduct[] = [];
+  for (let page = 1; ; page++) {
+    const response = await getProductsPage(page, 100);
+    result.push(...response.data);
+    if (page >= response.meta.pagination.pageCount) break;
+  }
+  return result;
 }
