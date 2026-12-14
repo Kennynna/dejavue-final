@@ -8,6 +8,12 @@
       "port": 4070
     },
     {
+      "name": "backend-compose-db",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["DATABASE_URL=postgresql://dejavue:local-development-only@127.0.0.1:5437/dejavue", "JWT_SECRET=local-development-secret-at-least-32-characters", "npm", "run", "dev:backend"],
+      "port": 4070
+    },
+    {
       "name": "frontend",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev"],
