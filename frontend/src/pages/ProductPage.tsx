@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, ArrowUpRight, Minus, Plus, Star } from 'lucide-react';
 import { apiRequest } from '@/lib/catalogRepository';
-import { getProductDetails, type FragranceNotes } from '@/data/product-details';
+import type { FragranceNotes } from '@/types';
 import { LongevityBadge } from '@/components/longevity-icon';
 import { useCart } from '@/components/cart-context';
 import { Button } from '@/components/ui/button';
@@ -14,10 +14,10 @@ import type { IProduct } from '@/types';
 import './product-page.css';
 
 const genderLabels: Record<string, string> = { male: 'Мужской', female: 'Женский', unisex: 'Унисекс' };
-const NOTE_TIERS: { key: keyof FragranceNotes; title: string; hint: string }[] = [
-  { key: 'top', title: 'Верхние ноты', hint: 'Первые 15–30 минут' },
-  { key: 'heart', title: 'Ноты сердца', hint: 'Раскрываются через 30–60 минут' },
-  { key: 'base', title: 'Базовые ноты', hint: 'Шлейф, который остаётся дольше всего' },
+const NOTE_TIERS: { key: keyof FragranceNotes; title: string }[] = [
+  { key: 'top', title: 'Верхние ноты' },
+  { key: 'heart', title: 'Ноты сердца' },
+  { key: 'base', title: 'Базовые ноты' },
 ];
 
 export default function ProductPage() {
@@ -49,12 +49,13 @@ export default function ProductPage() {
     </div>
   </section>;
 
+  if (product.productType !== 'perfume') return <section className="product-detail product-detail--state"><h1>{product.name}</h1><p>Страница этого типа товара ещё готовится.</p></section>;
+
   // A different product starts its own gallery at the first photo.
   return <ProductView key={product.id} product={product} />;
 }
 
 function ProductView({ product }: { product: IProduct }) {
-  const details = getProductDetails(product.id);
   const images = product.images.length ? product.images : [undefined];
   const [active, setActive] = useState(0);
   const activeIndex = active < images.length ? active : 0;
@@ -102,23 +103,23 @@ function ProductView({ product }: { product: IProduct }) {
             <p>{product.description}</p>
           </section>}
 
-          <LongevityBadge level={details.longevity} className="product-detail__longevity" />
+          {product.longevity && <LongevityBadge level={product.longevity} className="product-detail__longevity" />}
 
-          <section className="product-notes" aria-labelledby="product-notes-title">
+          {product.notes && <section className="product-notes" aria-labelledby="product-notes-title">
             <h2 id="product-notes-title" className="product-detail__section-title">Пирамида аромата</h2>
-            <ol className="product-notes__pyramid">
-              {NOTE_TIERS.map((tier, index) => <li key={tier.key} className="product-notes__tier" data-tier={tier.key}>
-                <span className="product-notes__number" aria-hidden="true">0{index + 1}</span>
+            <ul className="product-notes__pyramid">
+              {NOTE_TIERS.map(tier => <li key={tier.key} className="product-notes__tier" data-tier={tier.key}>
+                <svg className="product-notes__shape" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                  <polygon points="11,1 89,1 99,99 1,99" vectorEffect="non-scaling-stroke" />
+                </svg>
                 <h3>{tier.title}</h3>
-                <p className="product-notes__hint">{tier.hint}</p>
-                <ul className="product-notes__list">{details.notes[tier.key].map(note => <li key={note}>{note}</li>)}</ul>
+                <ul className="product-notes__list">{product.notes![tier.key].map(note => <li key={note}>{note}</li>)}</ul>
               </li>)}
-            </ol>
-          </section>
+            </ul>
+          </section>}
         </div>
       </div>
 
-      <div className="product-detail__continue"><Link to="/categories">Открыть всю коллекцию <ArrowUpRight aria-hidden="true" /></Link></div>
     </div>
   </article>;
 }

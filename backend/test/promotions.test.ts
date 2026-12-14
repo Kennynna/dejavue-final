@@ -19,7 +19,7 @@ test('promotions/new arrivals: validation, persistence, full-catalog filtering, 
   const ids: number[] = [];
   let token = '';
   const brand = `Promotion tests ${process.pid}`;
-  const base = { name: 'Promotion fixture', brand, price: 10000, volumeMl: 50, gender: 'unisex' };
+  const base = { name: 'Promotion fixture', brand, price: 10000, volumeMl: 50, gender: 'unisex', notes: { top: ['Бергамот'], heart: ['Роза'], base: ['Мускус'] }, longevity: 'medium' };
   const request = (path: string, method = 'GET', body?: unknown) => fetch(origin + path, {
     method, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),

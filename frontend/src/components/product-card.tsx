@@ -12,6 +12,10 @@ import './product-card.css'
 const genderLabels: Record<string, string> = {
   male: 'Мужской', female: 'Женский', unisex: 'Унисекс',
 }
+/** Короткие подписи для наклейки на фото; полное название остаётся в aria-label. */
+const genderShortLabels: Record<string, string> = {
+  male: 'Муж', female: 'Жен', unisex: 'Уни',
+}
 
 export function ProductCard({ perfume }: { perfume: IProduct }) {
   const { addToCart, updateQuantity, items } = useCart()
@@ -22,10 +26,14 @@ export function ProductCard({ perfume }: { perfume: IProduct }) {
     <Card className="perfume-card" role="article" aria-label={`${perfume.brand} ${perfume.name}`}>
       <CardContent className="perfume-card__content">
         <Link to={`/product/${perfume.id}`} className="perfume-card__visual" aria-label={`${perfume.brand} ${perfume.name} — подробнее`}>
-          <ProductPhoto src={perfume.images[0]} alt={perfume.name}>
-            <span className="perfume-card__gender">{genderLabels[perfume.gender] ?? perfume.gender}</span>
-          </ProductPhoto>
+          <ProductPhoto src={perfume.images[0]} alt={perfume.name} />
           <ProductRibbons product={perfume} />
+          <span
+            className={`perfume-card__gender perfume-card__gender--${perfume.gender}`}
+            aria-label={`Пол: ${genderLabels[perfume.gender] ?? perfume.gender}`}
+          >
+            <span>{genderShortLabels[perfume.gender] ?? perfume.gender}</span>
+          </span>
         </Link>
         <div className="perfume-card__body">
           <p className="perfume-card__brand" title={perfume.brand}>{perfume.brand}</p>

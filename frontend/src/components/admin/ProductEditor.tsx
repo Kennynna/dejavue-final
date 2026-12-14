@@ -4,7 +4,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { imageSrc } from '@/lib/catalogRepository';
-import { EMPTY_PRODUCT, MAX_PHOTOS, validatePhotos, type AdminProduct, type ProductForm } from './catalog';
+import { EMPTY_PRODUCT, MAX_PHOTOS, validatePhotos, type AdminProduct, type ProductForm, type ProductEditorFields } from './catalog';
+import { getProductProfileValidationError, parseNotesInput } from '@/lib/productProfile';
+import { LONGEVITY_INFO } from '@/data/product-details';
+import type { Longevity, FragranceNotes } from '@/types';
 import { getDiscountPercent, getSavings, getSaleValidationError } from '@/lib/productPricing';
 import { money } from './catalog';
 
@@ -16,15 +19,24 @@ interface Props {
   onPhotoAction: (id: number, imageIds: number[] | number) => Promise<void>;
 }
 
-export default function ProductEditor({ product, onClose, onSave, onPhotoAction }: Props) {
+export default function ProductEditor(props: Props) {
+  if (props.product && props.product.productType !== 'perfume') return <Dialog open onOpenChange={open => { if (!open) props.onClose(); }}><DialogContent><DialogHeader><DialogTitle>Тип товара пока не поддерживается</DialogTitle><DialogDescription>Для этого типа нужен отдельный редактор.</DialogDescription></DialogHeader></DialogContent></Dialog>;
+  return <PerfumeProductEditor {...props} />;
+}
+
+function PerfumeProductEditor({ product, onClose, onSave, onPhotoAction }: Props) {
   const [id, setId] = useState(product?.id);
   const [photos, setPhotos] = useState(product?.imageDetails ?? []);
-  const [form, setForm] = useState<ProductForm>(product ? {
+  const [form, setForm] = useState<ProductEditorFields>(product ? {
+    productType: 'perfume',
     name: product.name, brand: product.brand, price: product.price, volumeMl: Number(product.volume),
     gender: product.gender, rating: product.rating, description: product.description,
     featured: product.featured, isActive: product.isActive,
     salePrice: product.salePrice ?? null, isNew: product.isNew ?? false,
+    longevity: product.longevity ?? '',
   } : { ...EMPTY_PRODUCT });
+  const [noteInputs, setNoteInputs] = useState({ top: product?.notes?.top.join(', ') ?? '', heart: product?.notes?.heart.join(', ') ?? '', base: product?.notes?.base.join(', ') ?? '' });
+  const notes: FragranceNotes = { top: parseNotesInput(noteInputs.top), heart: parseNotesInput(noteInputs.heart), base: parseNotesInput(noteInputs.base) };
   const [files, setFiles] = useState<File[]>([]);
   const [fileKey, setFileKey] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -32,15 +44,18 @@ export default function ProductEditor({ product, onClose, onSave, onPhotoAction 
   const [confirmation, setConfirmation] = useState<number>();
   const slots = MAX_PHOTOS - photos.length;
   const priceError = getSaleValidationError(form);
-  const update = <K extends keyof ProductForm>(key: K, value: ProductForm[K]) => setForm(f => ({ ...f, [key]: value }));
+  const update = <K extends keyof ProductEditorFields>(key: K, value: ProductEditorFields[K]) => setForm(f => ({ ...f, [key]: value }));
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true); setError('');
     try {
       if (priceError) throw new Error(priceError);
+      const profileError = getProductProfileValidationError({ notes, longevity: form.longevity });
+      if (profileError) throw new Error(profileError);
+      if (!form.longevity) throw new Error('Выберите стойкость.');
       validatePhotos(files, slots);
-      await onSave(id, form, files, saved => { setId(saved.id); setPhotos(saved.imageDetails); }, () => { setFiles([]); setFileKey(k => k + 1); });
+      await onSave(id, { ...form, notes, longevity: form.longevity }, files, saved => { setId(saved.id); setPhotos(saved.imageDetails); }, () => { setFiles([]); setFileKey(k => k + 1); });
       onClose();
     } catch (e) { setError(e instanceof Error ? e.message : 'Не удалось сохранить товар'); }
     finally { setBusy(false); }
@@ -66,6 +81,7 @@ export default function ProductEditor({ product, onClose, onSave, onPhotoAction 
       <form onSubmit={submit}>
         <fieldset disabled={busy} className="space-y-6 p-6">
           <div className="grid gap-4 sm:grid-cols-2">
+            <label className="admin-field sm:col-span-2">Тип товара<Input value="Парфюмерия" readOnly /></label>
             <label className="admin-field sm:col-span-2">Название<Input autoFocus required maxLength={500} value={form.name} onChange={e => update('name', e.target.value)} placeholder="Название аромата" /></label>
             <label className="admin-field">Бренд<Input required maxLength={255} value={form.brand} onChange={e => update('brand', e.target.value)} placeholder="Парфюмерный дом" /></label>
             <label className="admin-field">Для кого<select className="admin-select" value={form.gender} onChange={e => update('gender', e.target.value)}><option value="unisex">Унисекс</option><option value="female">Женский</option><option value="male">Мужской</option></select></label>
@@ -73,6 +89,13 @@ export default function ProductEditor({ product, onClose, onSave, onPhotoAction 
             <label className="admin-field sm:col-span-2">Описание<textarea className="admin-select min-h-28 resize-y" maxLength={20000} value={form.description} onChange={e => update('description', e.target.value)} placeholder="Характер аромата, впечатления и особенности…" /></label>
             <label className="admin-field">Рейтинг<select className="admin-select" value={form.rating} onChange={e => update('rating', Number(e.target.value))}>{[0, 1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n === 0 ? 'Без оценки' : `${n} из 5`}</option>)}</select></label>
           </div>
+          <section className="space-y-4 rounded-xl border p-4" aria-labelledby="product-profile-heading">
+            <h3 id="product-profile-heading" className="text-sm font-medium">Ноты и стойкость</h3>
+            <p className="text-xs leading-5 text-muted-foreground">Все поля обязательны. Ноты разделяйте запятой или переносом строки. До 20 нот в каждой группе, до 100 символов на ноту.</p>
+            {([['top', 'Верхние ноты'], ['heart', 'Ноты сердца (средние)'], ['base', 'Базовые ноты (нижние)']] as const).map(([key, label]) => <div key={key} className="admin-field"><label htmlFor={`product-notes-${key}`}>{label}</label><textarea id={`product-notes-${key}`} required maxLength={2400} className="admin-select min-h-20 resize-y" value={noteInputs[key]} onChange={event => setNoteInputs(current => ({ ...current, [key]: event.target.value }))} placeholder="Например: бергамот, розовый перец" /></div>)}
+            <div className="admin-field"><label htmlFor="product-longevity">Стойкость</label><select id="product-longevity" required className="admin-select" value={form.longevity} onChange={event => update('longevity', event.target.value as Longevity | '')}><option value="" disabled>Выберите стойкость</option>{(Object.entries(LONGEVITY_INFO) as [Longevity, typeof LONGEVITY_INFO[Longevity]][]).map(([value, info]) => <option key={value} value={value}>{info.label} · {info.hours}</option>)}</select></div>
+            <p className="text-xs leading-5 text-muted-foreground">Стойкость оценивается на коже: низкая — менее 4 часов; средняя — от 4 до 8 часов; высокая — от 8 часов. Выбирайте по данным производителя или результатам тестирования, а не только по концентрации.</p>
+          </section>
           <section className="space-y-4 rounded-xl border bg-secondary/20 p-4" aria-labelledby="product-pricing-heading">
             <h3 id="product-pricing-heading" className="text-sm font-medium">Цена и скидка</h3>
             <div className="grid gap-4 sm:grid-cols-2">

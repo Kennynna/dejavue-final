@@ -6,7 +6,8 @@ import { once } from "node:events";
 import { Pool } from "pg";
 import sharp from "sharp";
 
-test("catalog, authentication, admin CRUD and images against PostgreSQL", async () => {
+test("catalog, authentication, admin CRUD and images against PostgreSQL", { skip: !process.env.TEST_DATABASE_URL }, async () => {
+  assert.ok(new URL(process.env.DATABASE_URL!).pathname.endsWith('_test'));
   const child = spawn(process.execPath, ["dist/main.js"], {
     cwd: process.cwd(),
     env: { ...process.env, PORT: "4071" },
@@ -107,6 +108,8 @@ test("catalog, authentication, admin CRUD and images against PostgreSQL", async 
       price: 1234,
       volumeMl: 50,
       gender: "unisex",
+      notes: { top: ['Бергамот'], heart: ['Роза'], base: ['Мускус'] },
+      longevity: 'medium',
     };
     assert.equal(
       (

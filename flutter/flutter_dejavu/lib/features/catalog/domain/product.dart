@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import '../../product/domain/product_details.dart';
 
 /// A perfume as returned by `GET /api/products` (mirrors `IProduct`).
 @immutable
@@ -16,6 +17,7 @@ class Product {
     required this.rating,
     required this.description,
     required this.featured,
+    this.details,
   });
 
   final int id;
@@ -39,6 +41,9 @@ class Product {
   final String description;
   final bool featured;
 
+  /// Complete server profile; null only for older cached products or invalid data.
+  final ProductDetails? details;
+
   /// Lenient parser: unknown or missing fields fall back like `normalizePerfume`.
   static Product? fromJson(Object? json) {
     if (json is! Map<String, Object?>) return null;
@@ -52,32 +57,56 @@ class Product {
       price: _int(json['price']) ?? 0,
       salePrice: _int(json['salePrice']),
       isNew: json['isNew'] == true,
-      images: images is List ? images.whereType<String>().toList(growable: false) : const [],
+      images: images is List
+          ? images.whereType<String>().toList(growable: false)
+          : const [],
       gender: json['gender'] is String ? json['gender']! as String : 'unisex',
       volume: json['volume']?.toString() ?? '',
       rating: (json['rating'] is num) ? (json['rating']! as num).toDouble() : 0,
       description: _string(json['description']),
       featured: json['featured'] == true,
+      details: productDetailsFromJson(json['notes'], json['longevity']),
     );
   }
 
-  Map<String, Object?> toJson() => {
-    'id': id,
-    'name': name,
-    'brand': brand,
-    'price': price,
-    'salePrice': salePrice,
-    'isNew': isNew,
-    'images': images,
-    'gender': gender,
-    'volume': volume,
-    'rating': rating,
-    'description': description,
-    'featured': featured,
-  };
+  Map<String, Object?> toJson() {
+    final profile = details;
+    return {
+      'id': id,
+      'name': name,
+      'brand': brand,
+      'price': price,
+      'salePrice': salePrice,
+      'isNew': isNew,
+      'images': images,
+      'gender': gender,
+      'volume': volume,
+      'rating': rating,
+      'description': description,
+      'featured': featured,
+      'notes': profile == null
+          ? null
+          : {
+              'top': profile.notes.top,
+              'heart': profile.notes.heart,
+              'base': profile.notes.base,
+            },
+      'longevity': profile?.longevity.name,
+    };
+  }
 
   static String _string(Object? v) => v is String ? v : '';
-  static int? _int(Object? v) => v is int ? v : (v is num && v == v.roundToDouble() ? v.toInt() : null);
+  static int? _int(Object? v) =>
+      v is int ? v : (v is num && v == v.roundToDouble() ? v.toInt() : null);
+  static bool _sameDetails(ProductDetails? a, ProductDetails? b) {
+    if (identical(a, b)) return true;
+    return a != null &&
+        b != null &&
+        a.longevity == b.longevity &&
+        listEquals(a.notes.top, b.notes.top) &&
+        listEquals(a.notes.heart, b.notes.heart) &&
+        listEquals(a.notes.base, b.notes.base);
+  }
 
   @override
   bool operator ==(Object other) =>
@@ -93,7 +122,8 @@ class Product {
       other.volume == volume &&
       other.rating == rating &&
       other.description == description &&
-      other.featured == featured;
+      other.featured == featured &&
+      _sameDetails(other.details, details);
 
   @override
   int get hashCode => Object.hash(
@@ -109,10 +139,18 @@ class Product {
     rating,
     description,
     featured,
+    details?.longevity,
+    Object.hashAll(details?.notes.top ?? const <String>[]),
+    Object.hashAll(details?.notes.heart ?? const <String>[]),
+    Object.hashAll(details?.notes.base ?? const <String>[]),
   );
 }
 
 /// Russian labels for [Product.gender].
-const genderLabels = <String, String>{'male': 'Мужской', 'female': 'Женский', 'unisex': 'Унисекс'};
+const genderLabels = <String, String>{
+  'male': 'Мужской',
+  'female': 'Женский',
+  'unisex': 'Унисекс',
+};
 
 String genderLabel(String gender) => genderLabels[gender] ?? gender;

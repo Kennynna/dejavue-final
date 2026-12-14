@@ -2,7 +2,7 @@ import { BadRequestException, Injectable } from "@nestjs/common";
 import { plainToInstance } from "class-transformer";
 import { ProductsRepository } from "./products.repository";
 import { ProductResponseDto } from "./products.response";
-import { CreateProductDto, UpdateProductDto, QueryProductsDto } from "./products.dto";
+import { CreateProductDto, UpdateProductDto, QueryProductsDto, BulkProductsDto } from "./products.dto";
 import { UploadsService } from "./uploads/uploads.service";
 
 const serialize = (product: ProductResponseDto) =>
@@ -33,6 +33,12 @@ export class ProductsService {
   }
   async update(id: number, dto: UpdateProductDto) {
     return serialize(await this.repository.update(id, dto));
+  }
+  bulk(dto: BulkProductsDto) {
+    if (dto.action === 'discount' ? dto.percent === undefined : dto.percent !== undefined) {
+      throw new BadRequestException('Процент обязателен только для действия «Установить скидку».');
+    }
+    return this.repository.bulk(dto);
   }
   async upload(id: number, files: Express.Multer.File[]) {
     if (!files?.length) throw new BadRequestException("Выберите фотографии");

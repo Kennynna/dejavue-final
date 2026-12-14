@@ -1,7 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getDiscountPercent, getFinalPrice, getSavings, getSaleValidationError, hasSale } from '../src/domain/product-pricing';
+import { getDiscountPercent, getFinalPrice, getSavings, getSaleValidationError, hasSale, getPercentageSalePrice } from '../src/domain/product-pricing';
 import { getDiscountTone } from '../../frontend/src/lib/productPricing';
+
+test('percentage sales use original whole-ruble prices with exact floor rounding', () => {
+  assert.equal(getPercentageSalePrice(10000, 15), 8500);
+  assert.equal(getPercentageSalePrice(199, 15), 169);
+  assert.equal(getPercentageSalePrice(2147483647, 99), 21474836);
+  for (const [price, percent] of [[0, 15], [1, 15], [10, 99], [100, 0], [100, 100], [100, 1.5], [NaN, 15]]) assert.equal(getPercentageSalePrice(price, percent), null);
+});
 
 test('whole-ruble pricing, discount boundaries and exact floor rounding', () => {
   for (const [price, salePrice, percent, tone] of [

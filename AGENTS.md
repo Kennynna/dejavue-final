@@ -23,4 +23,6 @@ Dejavue — магазин парфюмерии. Витрина и админк�
 
 Цены задаются в целых рублях. salePrice допускает null или положительное значение строго ниже price. isNew выставляется вручную. Витрина и сервер используют [общую логику цены](backend/src/domain/product-pricing.ts). Корзина хранится в localStorage, у старых записей скидка может отсутствовать.
 
+Профиль аромата хранится в API: обязательные `notes.top`, `notes.heart`, `notes.base` и `longevity` (`low|medium|high`). React и Flutter читают эти поля из ответа товара; не подменять их моками по ID. Массовое управление идёт одним защищённым `PATCH /admin/products/bulk` с транзакцией. Контракты и проверки описаны в [ADMIN-CATALOG](docs/ADMIN-CATALOG.md).
+
 [Спецификация](docs/product-api-spec.md) описывает исходную модель. Для текущей задачи сверять её с [контроллерами товаров](backend/src/products.controller.ts), [README API](backend/README.md) и [правилами акций](docs/PROMOTIONS.md). Обзор клиентского приложения приведён в [README витрины](frontend/README.md).

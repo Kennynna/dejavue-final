@@ -12,10 +12,39 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   ValidateIf,
+  ValidateNested,
+  IsDefined,
+  IsObject,
+  ArrayMinSize,
 } from "class-validator";
 import { PartialType } from "@nestjs/mapped-types";
+import { PRODUCT_TYPES, type ProductType, LONGEVITY_LEVELS, MAX_NOTE_LENGTH, MAX_NOTES_PER_TIER, type Longevity } from './domain/product-profile';
+import { BULK_PRODUCT_ACTIONS, MAX_BULK_PRODUCTS, type BulkProductAction } from './domain/product-bulk';
+
+const trimNotes = ({ value }: { value: unknown }) => Array.isArray(value)
+  ? value.map(note => typeof note === 'string' ? note.trim() : note) : value;
+const noteIdentity = (note: unknown) => typeof note === 'string' ? note.trim().toLowerCase() : note;
+
+export class FragranceNotesDto {
+  @Transform(trimNotes) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(MAX_NOTES_PER_TIER) @ArrayUnique(noteIdentity)
+  @IsString({ each: true }) @IsNotEmpty({ each: true }) @MaxLength(MAX_NOTE_LENGTH, { each: true })
+  top!: string[];
+  @Transform(trimNotes) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(MAX_NOTES_PER_TIER) @ArrayUnique(noteIdentity)
+  @IsString({ each: true }) @IsNotEmpty({ each: true }) @MaxLength(MAX_NOTE_LENGTH, { each: true })
+  heart!: string[];
+  @Transform(trimNotes) @IsArray() @ArrayMinSize(1) @ArrayMaxSize(MAX_NOTES_PER_TIER) @ArrayUnique(noteIdentity)
+  @IsString({ each: true }) @IsNotEmpty({ each: true }) @MaxLength(MAX_NOTE_LENGTH, { each: true })
+  base!: string[];
+}
 
 export class CreateProductDto {
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsIn(PRODUCT_TYPES)
+  productType?: ProductType;
+  @IsDefined() @IsObject() @ValidateNested() @Type(() => FragranceNotesDto)
+  notes!: FragranceNotesDto;
+  @IsIn(LONGEVITY_LEVELS)
+  longevity!: Longevity;
   @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
@@ -54,6 +83,17 @@ export class CreateProductDto {
 export class UpdateProductDto extends PartialType(CreateProductDto, {
   skipNullProperties: false,
 }) {}
+
+export class BulkProductsDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(MAX_BULK_PRODUCTS) @ArrayUnique()
+  @IsInt({ each: true }) @Min(1, { each: true }) @Max(2147483647, { each: true })
+  ids!: number[];
+  @IsIn(BULK_PRODUCT_ACTIONS)
+  action!: BulkProductAction;
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsInt() @Min(1) @Max(99)
+  percent?: number;
+}
 
 const array = ({ value }: { value: unknown }) =>
   Array.isArray(value) ? value : [value];

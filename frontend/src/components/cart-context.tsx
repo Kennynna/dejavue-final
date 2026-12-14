@@ -3,11 +3,14 @@ import type { IProduct } from "@/types"
 import { useQuery } from '@tanstack/react-query'
 import { apiRequest } from '@/lib/catalogRepository'
 import { getFinalPrice } from '@/lib/productPricing'
+import { getProductProfileValidationError } from '@/lib/productProfile'
 
 const STORAGE_KEY = "dejavue-cart-v2"
 
+// Old saved baskets may predate fragrance profiles; live API products are complete.
+type CartProduct = Omit<IProduct, 'notes' | 'longevity'> & Partial<Pick<IProduct, 'notes' | 'longevity'>>
 export interface CartItem {
-  perfume: IProduct
+  perfume: CartProduct
   quantity: number
 }
 
@@ -26,9 +29,10 @@ interface CartContextType {
 
 const CartContext = createContext<CartContextType | undefined>(undefined)
 
-function normalizePerfume(raw: Record<string, unknown>): IProduct | null {
+function normalizePerfume(raw: Record<string, unknown>): CartProduct | null {
   const id = Number(raw.id)
   if (!Number.isFinite(id)) return null
+  if (raw.productType !== undefined && raw.productType !== 'perfume') return null
   const images = Array.isArray(raw.images)
     ? (raw.images as unknown[]).filter((x): x is string => typeof x === "string")
     : typeof raw.image === "string"
@@ -37,6 +41,9 @@ function normalizePerfume(raw: Record<string, unknown>): IProduct | null {
   const gender = typeof raw.gender === "string" ? raw.gender : "unisex"
   return {
     id,
+    productType: 'perfume',
+    ...(getProductProfileValidationError({ notes: raw.notes, longevity: raw.longevity }) === null
+      ? { notes: raw.notes as IProduct['notes'], longevity: raw.longevity as IProduct['longevity'] } : {}),
     name: typeof raw.name === "string" ? raw.name : "",
     brand: typeof raw.brand === "string" ? raw.brand : "",
     price: typeof raw.price === "number" ? raw.price : 0,

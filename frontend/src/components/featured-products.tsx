@@ -5,6 +5,7 @@ import { apiRequest, getProductsPage, type ProductsPageResponse } from "@/lib/ca
 import type { IProduct } from "@/types";
 import { Link } from 'react-router-dom';
 import { Button } from './ui/button';
+import { ArrowUpRight } from 'lucide-react';
 
 type Collection = 'featured' | 'sale' | 'new';
 const collections = {
@@ -73,7 +74,7 @@ export function FeaturedProducts({ collection = 'featured' }: { collection?: Col
               </motion.div>
             ))}
         </div>
-        {collection !== 'featured' && <div className="mt-8 text-center"><Button asChild variant="outline" className="collection-view-all px-8"><Link to={config.href}>Посмотреть все <span aria-hidden="true">↗</span></Link></Button></div>}
+        {collection !== 'featured' && <div className="mt-8 text-center"><Button asChild variant="outline" className="collection-view-all px-8"><Link to={config.href}>Посмотреть все <ArrowUpRight aria-hidden="true" className="h-4 w-4" /></Link></Button></div>}
       </div>
     </section>
   );

@@ -4,6 +4,15 @@ export interface ProductPricing {
   salePrice?: number | null;
 }
 
+/** A percentage replaces the existing sale and always uses the original price.
+ * Whole rubles are rounded down; null means that no positive sale is possible. */
+export function getPercentageSalePrice(price: number, percent: number): number | null {
+  if (!Number.isSafeInteger(price) || price < 1 || price > 2147483647
+    || !Number.isInteger(percent) || percent < 1 || percent > 99) return null;
+  const result = Number(BigInt(price) * BigInt(100 - percent) / 100n);
+  return result > 0 && result < price ? result : null;
+}
+
 export function hasSale(product: ProductPricing): boolean {
   return Number.isSafeInteger(product.price) && product.price > 0
     && typeof product.salePrice === 'number' && Number.isSafeInteger(product.salePrice)

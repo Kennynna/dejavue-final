@@ -3,6 +3,7 @@ import { Pool } from "pg";
 import { PRODUCTS } from "../../frontend/src/data/products";
 import { mkdir, copyFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import { getInitialProductDetails } from './initial-product-details';
 
 async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
@@ -22,8 +23,9 @@ async function main() {
     for (const p of PRODUCTS) {
       const id = used.has(p.id) ? next++ : p.id;
       used.add(id);
+      const profile = getInitialProductDetails(id);
       await c.query(
-        "INSERT INTO products(id,name,brand,price,volume_ml,gender,rating,description,featured) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+        "INSERT INTO products(id,name,brand,price,volume_ml,gender,rating,description,featured,notes,longevity) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)",
         [
           id,
           p.name,
@@ -39,6 +41,8 @@ async function main() {
           p.rating,
           p.description,
           p.featured,
+          profile.notes,
+          profile.longevity,
         ],
       );
       for (const [i, image] of p.images.entries()) {

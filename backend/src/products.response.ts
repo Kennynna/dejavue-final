@@ -1,4 +1,11 @@
 import { Expose, Type } from "class-transformer";
+import type { Longevity, ProductType } from './domain/product-profile';
+
+class FragranceNotesResponseDto {
+  @Expose() top!: string[];
+  @Expose() heart!: string[];
+  @Expose() base!: string[];
+}
 
 export class ProductImageResponseDto {
   @Expose() id!: number;
@@ -7,6 +14,9 @@ export class ProductImageResponseDto {
 
 // Preserve the existing storefront/admin API, explicitly allowlisting fields.
 export class ProductResponseDto {
+  @Expose() productType!: ProductType;
+  @Expose() @Type(() => FragranceNotesResponseDto) notes!: FragranceNotesResponseDto;
+  @Expose() longevity!: Longevity;
   @Expose() id!: number;
   @Expose() name!: string;
   @Expose() brand!: string;

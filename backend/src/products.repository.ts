@@ -1,4 +1,5 @@
-import { CreateProductDto, UpdateProductDto, QueryProductsDto } from "./products.dto";
+import { CreateProductDto, UpdateProductDto, QueryProductsDto, BulkProductsDto } from "./products.dto";
+import type { BulkProductResult } from './domain/product-bulk';
 import { ProductResponseDto } from "./products.response";
 
 export type ProductsPage = {
@@ -8,6 +9,7 @@ export type ProductsPage = {
 
 // An abstract class is both the contract and the runtime injection token.
 export abstract class ProductsRepository {
+  abstract bulk(dto: BulkProductsDto): Promise<BulkProductResult>;
   abstract list(query: QueryProductsDto, admin?: boolean, random?: boolean): Promise<ProductsPage>;
   abstract one(id: number, admin?: boolean): Promise<ProductResponseDto>;
   abstract brands(): Promise<{ data: string[] }>;

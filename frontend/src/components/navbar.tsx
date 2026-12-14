@@ -33,7 +33,14 @@ export function Navbar() {
       className="sticky top-0 z-50 border-b border-border bg-background/95 backdrop-blur supports-backdrop-filter:bg-background/60 safe-top"
     >
       <nav className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:py-4 lg:px-8">
-        <Link to="/" className="flex items-center gap-2">
+        <Link to="/" className="flex items-center gap-2 sm:gap-3">
+          <img
+            src="/brand/logo-dv.png"
+            alt=""
+            width={256}
+            height={256}
+            className="h-11 w-11 shrink-0 sm:h-12 sm:w-12 lg:h-14 lg:w-14"
+          />
           <motion.span
             className="text-xl font-semibold tracking-wide text-primary sm:text-2xl lg:text-3xl"
             whileHover={{ scale: 1.02 }}

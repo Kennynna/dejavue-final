@@ -3,7 +3,7 @@ import { motion } from "framer-motion"
 import { FiltersSidebar } from "../components/filters-sidebar"
 import { Button } from "../components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select"
-import { SlidersHorizontal, X } from "lucide-react"
+import { ArrowDown, ArrowUp, SlidersHorizontal, X } from "lucide-react"
 import { Sheet, SheetContent, SheetTrigger, SheetTitle, SheetDescription } from "../components/ui/sheet"
 import { VirtualProductGrid } from "@/components/virtual-product-grid"
 import { useSearchParams } from 'react-router-dom'
@@ -159,8 +159,8 @@ export default function CategoriesPage() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="default">По умолчанию</SelectItem>
-                    <SelectItem value="price-asc">Цена ↑</SelectItem>
-                    <SelectItem value="price-desc">Цена ↓</SelectItem>
+                    <SelectItem value="price-asc">Цена <ArrowUp aria-label="по возрастанию" className="h-3.5 w-3.5" /></SelectItem>
+                    <SelectItem value="price-desc">Цена <ArrowDown aria-label="по убыванию" className="h-3.5 w-3.5" /></SelectItem>
                     <SelectItem value="rating">По рейтингу</SelectItem>
                     <SelectItem value="name">По названию</SelectItem>
                   </SelectContent>

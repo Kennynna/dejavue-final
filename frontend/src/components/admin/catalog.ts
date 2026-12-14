@@ -1,14 +1,17 @@
 import { API_ORIGIN, type ProductsPageResponse } from '@/lib/catalogRepository';
-import type { IProduct } from '@/types';
+import type { IProduct, FragranceNotes, Longevity } from '@/types';
 
 export type AdminProduct = IProduct & {
   isActive: boolean;
   imageDetails: { id: number; url: string }[];
 };
-export type ProductForm = Omit<AdminProduct, 'id' | 'images' | 'volume' | 'imageDetails'> & { volumeMl: number };
+export type ProductForm = Omit<AdminProduct, 'id' | 'images' | 'volume' | 'imageDetails' | 'notes' | 'longevity'> & { volumeMl: number; notes: FragranceNotes; longevity: Longevity };
+export type ProductEditorFields = Omit<ProductForm, 'notes' | 'longevity'> & { longevity: Longevity | '' };
 export const EMPTY_PRODUCT = {
+  productType: 'perfume' as const,
   name: '', brand: '', price: 0, volumeMl: 100, gender: 'unisex',
   rating: 0, description: '', featured: false, isActive: true, salePrice: null, isNew: false,
+  longevity: '' as const,
 };
 export const MAX_PHOTOS = 3;
 export const money = (value: number) => value.toLocaleString('ru-RU') + ' ₽';
@@ -32,11 +35,13 @@ export async function adminRequest<T>(token: string, path: string, init?: Reques
   return response.json();
 }
 
-export async function loadAdminCatalog(token: string): Promise<AdminProduct[]> {
+export async function loadAdminCatalog(token: string, signal?: AbortSignal): Promise<AdminProduct[]> {
+  const deadline = AbortSignal.timeout(30000);
+  const requestSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
   const result: AdminProduct[] = [];
   for (let page = 1; ; page++) {
     const response = await adminRequest<Omit<ProductsPageResponse, 'data'> & { data: AdminProduct[] }>(
-      token, `/admin/products?page=${page}&pageSize=100`,
+      token, `/admin/products?page=${page}&pageSize=100`, { signal: requestSignal },
     );
     result.push(...response.data);
     if (page >= response.meta.pagination.pageCount) return result;

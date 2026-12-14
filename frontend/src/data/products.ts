@@ -1,7 +1,7 @@
 import type { IProduct } from "@/types";
 
 /** Локальный каталог; замените пути в images на файлы из `public/images/products/`. */
-export const PRODUCTS: IProduct[] = [
+export const PRODUCTS: Omit<IProduct, 'notes' | 'longevity' | 'productType'>[] = [
   {
     id: 1,
     name: "Guidance",
@@ -439,7 +439,7 @@ export const PRODUCTS: IProduct[] = [
   },
 ];
 
-export const Gel: IProduct[] = [
+export const Gel: Omit<IProduct, 'notes' | 'longevity' | 'productType'>[] = [
   {
     id: 111,
     name: "Гель для душа  Guidance",

@@ -19,6 +19,7 @@ import {
   UpdateProductDto,
   QueryProductsDto,
   ReorderImagesDto,
+  BulkProductsDto,
 } from "./products.dto";
 
 @Public()
@@ -54,6 +55,9 @@ export class AdminProductsController {
   }
   @Post() create(@Body() dto: CreateProductDto) {
     return this.products.create(dto);
+  }
+  @Patch('bulk') bulk(@Body() dto: BulkProductsDto) {
+    return this.products.bulk(dto);
   }
   @Patch(":id") update(
     @Param("id", ParseIdPipe) id: number,

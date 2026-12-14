@@ -14,7 +14,6 @@ import '../../catalog/data/product_repository.dart';
 import '../../catalog/domain/product.dart';
 import '../../catalog/domain/product_pricing.dart';
 import '../../catalog/presentation/product_badges.dart';
-import '../domain/product_details.dart';
 import 'product_gallery.dart';
 import 'product_info.dart';
 
@@ -49,7 +48,7 @@ class _ProductView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final details = productDetailsFor(product.id);
+    final details = product.details;
     return Scaffold(
       body: Stack(
         children: [
@@ -77,9 +76,11 @@ class _ProductView extends StatelessWidget {
                       ),
                       const SizedBox(height: 24),
                     ],
-                    LongevityCard(longevity: details.longevity),
-                    const SizedBox(height: 24),
-                    NotesSection(notes: details.notes),
+                    if (details != null) ...[
+                      LongevityCard(longevity: details.longevity),
+                      const SizedBox(height: 24),
+                      NotesSection(notes: details.notes),
+                    ],
                     const SizedBox(height: 140),
                   ]),
                 ),

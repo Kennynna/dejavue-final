@@ -2,21 +2,25 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  ConflictException,
 } from "@nestjs/common";
 import { Database } from "./database";
 import { ProductsRepository } from "./products.repository";
 import { ProductResponseDto } from "./products.response";
-import { getSaleValidationError } from './domain/product-pricing';
+import { getSaleValidationError, getPercentageSalePrice } from './domain/product-pricing';
+import { getProductProfileValidationError } from './domain/product-profile';
+import type { BulkProductResult, BulkProductUpdate } from './domain/product-bulk';
 import {
   CreateProductDto,
   UpdateProductDto,
   QueryProductsDto,
+  BulkProductsDto,
 } from "./products.dto";
 
 const saleCondition = '(p.sale_price IS NOT NULL AND p.sale_price>0 AND p.sale_price<p.price)';
 // The DB CHECK guarantees every non-null sale_price is valid; this also uses the price index.
 const effectivePrice = 'COALESCE(p.sale_price,p.price)';
-const selection = `SELECT p.id,p.name,p.brand,p.price,p.sale_price AS "salePrice",p.is_new AS "isNew",p.gender,p.volume_ml::text AS volume,p.rating,p.description,p.featured,
+const selection = `SELECT p.id,p.product_type AS "productType",p.name,p.brand,p.price,p.sale_price AS "salePrice",p.is_new AS "isNew",p.notes,p.longevity,p.gender,p.volume_ml::text AS volume,p.rating,p.description,p.featured,
  p.is_active AS "isActive",COALESCE((SELECT json_agg(i.storage_path ORDER BY i.sort_order,i.id) FROM product_images i WHERE i.product_id=p.id),'[]') AS images,
  COALESCE((SELECT json_agg(json_build_object('id',i.id,'url',i.storage_path) ORDER BY i.sort_order,i.id) FROM product_images i WHERE i.product_id=p.id),'[]') AS "imageDetails" FROM products p`;
 const fields: Record<string, string> = {
@@ -25,6 +29,9 @@ const fields: Record<string, string> = {
   price: "price",
   salePrice: "sale_price",
   isNew: "is_new",
+  productType: 'product_type',
+  notes: 'notes',
+  longevity: 'longevity',
   volumeMl: "volume_ml",
   gender: "gender",
   rating: "rating",
@@ -120,6 +127,8 @@ export class PostgresProductsRepository extends ProductsRepository {
     return { data: rows.map((r) => r.brand) };
   }
   async create(dto: CreateProductDto) {
+    const profileError = getProductProfileValidationError(dto);
+    if (profileError) throw new BadRequestException(profileError);
     const error = getSaleValidationError(dto);
     if (error) throw new BadRequestException(error);
     const entries = Object.entries(dto).filter(([key, value]) => Object.hasOwn(fields, key) && value !== undefined);
@@ -141,9 +150,14 @@ export class PostgresProductsRepository extends ProductsRepository {
     try {
       await c.query('BEGIN');
       const { rows: [current] } = await c.query(
-        'SELECT price,sale_price AS "salePrice" FROM products WHERE id=$1 FOR UPDATE', [id],
+        'SELECT price,sale_price AS "salePrice",notes,longevity FROM products WHERE id=$1 FOR UPDATE', [id],
       );
       if (!current) throw new NotFoundException('Товар не найден');
+      const profileError = getProductProfileValidationError({
+        notes: dto.notes === undefined ? current.notes : dto.notes,
+        longevity: dto.longevity === undefined ? current.longevity : dto.longevity,
+      });
+      if (profileError) throw new BadRequestException(profileError);
       const error = getSaleValidationError({
         price: dto.price ?? current.price,
         salePrice: dto.salePrice === undefined ? current.salePrice : dto.salePrice,
@@ -160,6 +174,40 @@ export class PostgresProductsRepository extends ProductsRepository {
     } finally { c.release(); }
     return this.one(id, true);
   }
+  async bulk(dto: BulkProductsDto): Promise<BulkProductResult> {
+    const c = await this.db.connect();
+    try {
+      await c.query('BEGIN');
+      // Deterministic lock order prevents two overlapping batches from deadlocking.
+      // Bound the wait instead of leaving an administrator with an endless spinner.
+      await c.query("SET LOCAL lock_timeout='5s'");
+      const { rows } = await c.query<{ id: number; price: number }>(
+        'SELECT id,price FROM products WHERE id=ANY($1::int[]) ORDER BY id FOR UPDATE', [dto.ids],
+      );
+      if (rows.length !== dto.ids.length) throw new NotFoundException('Часть выбранных товаров не найдена. Обновите каталог и повторите выбор.');
+      let products: BulkProductUpdate[];
+      if (dto.action === 'discount') {
+        const prices = rows.map(row => getPercentageSalePrice(row.price, dto.percent!));
+        const invalid = rows.filter((_row, index) => prices[index] === null);
+        if (invalid.length) throw new BadRequestException(`Нельзя установить положительную акционную цену для товаров №${invalid.slice(0, 10).map(row => row.id).join(', ')}. Операция отменена целиком.`);
+        products = (await c.query<BulkProductUpdate>(`UPDATE products p SET sale_price=v.price,updated_at=now()
+          FROM unnest($1::int[],$2::int[]) AS v(id,price) WHERE p.id=v.id
+          RETURNING p.id,p.sale_price AS "salePrice",p.is_active AS "isActive",p.featured`, [rows.map(row => row.id), prices])).rows;
+      } else {
+        const assignments = { hide: 'is_active=false', publish: 'is_active=true', 'remove-sale': 'sale_price=NULL', unfeature: 'featured=false' } as const;
+        products = (await c.query<BulkProductUpdate>(`UPDATE products SET ${assignments[dto.action]},updated_at=now() WHERE id=ANY($1::int[])
+          RETURNING id,sale_price AS "salePrice",is_active AS "isActive",featured`, [dto.ids])).rows;
+      }
+      await c.query('COMMIT');
+      return { ids: rows.map(row => row.id), updatedCount: products.length, action: dto.action, products };
+    } catch (error) {
+      await c.query('ROLLBACK').catch(() => undefined);
+      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+      if (code === '55P03' || code === '57014' || code === '40P01') throw new ConflictException('Товары сейчас изменяются другим запросом. Изменения не применены. Повторите операцию.');
+      throw error;
+    } finally { c.release(); }
+  }
+
   async addImages(id: number, prepare: (existingCount: number) => Promise<string[]>) {
     const c = await this.db.connect();
     let saved: string[] = [];
